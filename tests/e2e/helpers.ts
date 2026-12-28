@@ -31,6 +31,13 @@ export async function waitForQuestion(p: Player) {
   await expect(p.page.getByRole('button', { name: 'Submit ranking' })).toBeVisible({ timeout: 15_000 });
 }
 
+/** Names in the ranking list, top first, without the place number or the "you" tag. */
 export async function rankedNames(p: Player) {
-  return p.page.locator('.rank-list .rank-name').allInnerTexts().then((t) => t.map((s) => s.replace(/^\d+\.\s*/, '').trim()));
+  return p.page.locator('.rank-list .rank-name').evaluateAll((rows) =>
+    rows.map((row) => {
+      const copy = row.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.sr-only, .you-tag').forEach((n) => n.remove());
+      return copy.textContent!.trim();
+    }),
+  );
 }

@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS submission_items (
   round_id  TEXT NOT NULL,
   player_id TEXT NOT NULL,
   position  INTEGER NOT NULL CHECK (position >= 1),
-  target_id TEXT NOT NULL CHECK (target_id <> player_id),
+  target_id TEXT NOT NULL,
   PRIMARY KEY (round_id, player_id, position),
   UNIQUE (round_id, player_id, target_id),
   FOREIGN KEY (round_id, player_id) REFERENCES submissions(round_id, player_id) ON DELETE CASCADE,
@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS round_results (
 CREATE TABLE IF NOT EXISTS round_scores (
   round_id  TEXT NOT NULL,
   player_id TEXT NOT NULL,
-  points    INTEGER NOT NULL CHECK (points BETWEEN 0 AND 1000),
+  points    INTEGER NOT NULL CHECK (points BETWEEN 0 AND 100 * 12 AND points % 100 = 0),
   accuracy  REAL,
   PRIMARY KEY (round_id, player_id),
   FOREIGN KEY (round_id, player_id) REFERENCES round_players(round_id, player_id) ON DELETE CASCADE
@@ -144,6 +144,7 @@ export class Db {
   constructor(path: string) {
     this.raw = new DatabaseSync(path);
     this.raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+    this.migrate();
     this.raw.exec(SCHEMA);
     this.seed();
   }
@@ -178,6 +179,20 @@ export class Db {
     } finally {
       this.depth--;
     }
+  }
+
+  /**
+   * Schema version 2: players rank themselves too, and score 100 per person in the right spot.
+   * Version 1 forbade self-rankings and capped scores at 1,000, so those two tables are rebuilt.
+   * Scores and lists only describe recent games, so dropping them loses nothing worth keeping.
+   */
+  private migrate() {
+    const { user_version: version } = this.raw.prepare('PRAGMA user_version').get() as { user_version: number };
+    const existing = this.raw.prepare("SELECT 1 FROM sqlite_master WHERE name = 'rooms'").get();
+    if (existing && version < 2) {
+      this.raw.exec('DROP TABLE IF EXISTS submission_items; DELETE FROM submissions; DROP TABLE IF EXISTS round_scores;');
+    }
+    this.raw.exec('PRAGMA user_version = 2');
   }
 
   close() {

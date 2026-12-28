@@ -206,9 +206,9 @@ export function HowToPlay({ open, onClose }: { open: boolean; onClose: () => voi
     <Dialog open={open} onClose={onClose} title="How to play">
       <ol className="steps">
         <li><p>One person creates a room. Everyone else joins on their own phone with the 5-letter code. You need at least 3 players.</p></li>
-        <li><p>Each round asks a question, like “Who would survive longest on a deserted island?” Rank everyone else, from most to least likely. You never rank yourself.</p></li>
-        <li><p>When everyone is done, or time runs out, the game works out the group’s ranking.</p></li>
-        <li><p>You score up to 1,000 points for how well you read the room. Your own ranking is left out when you’re scored, so you can’t steer the answer. No ranking in time means no points that round.</p></li>
+        <li><p>Each round asks a question, like “Who would survive longest on a deserted island?” Rank everyone in the room, from most to least likely, and that includes yourself. Everyone ranks the same list.</p></li>
+        <li><p>When everyone is done, or time runs out, the game works out the group’s ranking from everyone’s average position.</p></li>
+        <li><p>You get 100 points for every person you put in exactly the same spot as the group’s ranking. No ranking in time means no points that round.</p></li>
       </ol>
       <button type="button" className="btn btn-primary" onClick={onClose}>Got it</button>
     </Dialog>

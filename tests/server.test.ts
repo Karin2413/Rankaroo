@@ -100,7 +100,7 @@ describe('server', () => {
     const back = await connect();
     expect((await back.call({ type: 'resume', token: guests[0]!.token })).ok).toBe(true);
     const view = await back.state((r) => r.phase === 'QUESTION');
-    expect(view.round!.targets).toHaveLength(2);
+    expect(view.round!.targets).toHaveLength(3);
     await host.state((r) => r.players.find((p) => p.name === 'P1')?.connected === true);
     [...all, back].forEach((p) => p.close());
   });

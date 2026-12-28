@@ -36,8 +36,9 @@ function CountUp({ to, run }: { to: number; run: boolean }) {
   return <>{value}</>;
 }
 
-const verdict = (points: number) =>
-  points >= 900 ? 'You read the room' : points >= 650 ? 'Close call' : points >= 400 ? 'Half right' : 'Nobody thinks like you';
+/** Guessing at random puts about one person in the right spot, so two or more is already good. */
+const verdict = (hits: number, total: number) =>
+  hits === total ? 'You read the room' : hits >= total / 2 ? 'Close call' : hits >= 2 ? 'Half right' : 'Nobody thinks like you';
 
 export function Results({ room }: { room: RoomView }) {
   const r = room.round!;
@@ -93,21 +94,22 @@ export function Results({ room }: { room: RoomView }) {
             <section className="panel" aria-labelledby="score-heading">
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <h2 id="score-heading" className="display h2">
-                  {!myScore.submitted ? 'No ranking from you' : res.scored ? verdict(myScore.points) : 'Not scored'}
+                  {!myScore.submitted ? 'No ranking from you' : res.scored ? verdict(myScore.points / 100, res.mine.length) : 'Not scored'}
                 </h2>
                 <p className="score num" aria-label={`${myScore.points} points`}>+<CountUp to={myScore.points} run={step >= 4} /></p>
               </div>
-              {myScore.submitted && res.mine.length > 0 && <p className="small" style={{ marginTop: 'var(--space-2)' }}>You’re scored against everyone else’s rankings, so your own vote can’t help you.</p>}
+              {myScore.submitted && res.mine.length > 0 && <p className="small" style={{ marginTop: 'var(--space-2)' }}>{res.scored ? `${myScore.points / 100} of ${res.mine.length} in the right spot, 100 points each.` : 'Fewer than two rankings came in.'}</p>}
               {myScore.submitted && res.mine.length > 0 && (
                 <table className="compare small">
-                  <caption className="sr-only">Your ranking compared with everyone else’s</caption>
-                  <thead><tr><th scope="col">Player</th><th scope="col">You</th><th scope="col">Others</th></tr></thead>
+                  <caption className="sr-only">Your ranking compared with the group’s</caption>
+                  <thead><tr><th scope="col">Player</th><th scope="col">You</th><th scope="col">Group</th><th scope="col"><span className="sr-only">Right spot</span></th></tr></thead>
                   <tbody>
                     {res.mine.map((m) => (
                       <tr key={m.playerId}>
-                        <th scope="row">{players.get(m.playerId)?.name}</th>
+                        <th scope="row">{players.get(m.playerId)?.name}{m.playerId === room.me && ' (you)'}</th>
                         <td className="num">{m.mine}</td>
                         <td className="num">{m.group ?? '–'}</td>
+                        <td className="hit">{m.hit ? <><span aria-hidden="true">✓ +100</span><span className="sr-only">right, 100 points</span></> : <span className="sr-only">not right</span>}</td>
                       </tr>
                     ))}
                   </tbody>

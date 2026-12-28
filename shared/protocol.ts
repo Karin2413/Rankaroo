@@ -118,7 +118,8 @@ export interface ResultsView {
   submissions: number;
   group: { playerId: string; averagePlace: number | null; place: number | null }[];
   scores: { playerId: string; points: number; submitted: boolean }[];
-  mine: { playerId: string; mine: number; group: number | null }[];
+  /** Your list next to the group's ranking; `hit` = this person is in the right spot, worth 100 points. */
+  mine: { playerId: string; mine: number; group: number | null; hit: boolean }[];
   highlights: { kind: string; title: string; text: string }[];
   /** Everyone's full ranking; null unless the host turned this on. */
   answers: { playerId: string; ranking: string[] }[] | null;

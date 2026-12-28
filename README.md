@@ -1,6 +1,6 @@
 # Rankaroo
 
-A party game for 3 to 12 people on their own phones. Every round asks something like *“Who would survive longest on a deserted island?”*. Everyone ranks everyone else, the game works out the group's answer, and you score for how well you read the room.
+A party game for 3 to 12 people on their own phones. Every round asks something like *“Who would survive longest on a deserted island?”*. Everyone ranks the whole group, themselves included. The game works out the group's ranking from everyone's average position, and you score 100 points for every person you put in exactly the right spot.
 
 - **Real multiplayer**: one server owns the game. Phones only send actions and show what the server says.
 - **No accounts**: join with a 5-letter code, a link or a QR code. A refresh or a lost connection puts you straight back in your seat.

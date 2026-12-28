@@ -28,11 +28,11 @@ test('four phones play a full game, from creating a room to the winner', async (
 
   for (let round = 1; round <= 3; round++) {
     await Promise.all(players.map(waitForQuestion));
-    // Nobody sees themselves in their own list.
+    // Everyone ranks the whole group, themselves included, with their own row marked.
     for (const p of players) {
       const list = await rankedNames(p);
-      expect(list).toHaveLength(3);
-      expect(list).not.toContain(p.name);
+      expect([...list].sort()).toEqual(players.map((x) => x.name).sort());
+      await expect(p.page.locator('.rank-item', { hasText: p.name }).locator('.you-tag')).toHaveText('you');
     }
     if (round === 1) {
       await host.page.waitForTimeout(500);
@@ -51,7 +51,7 @@ test('four phones play a full game, from creating a room to the winner', async (
       for (let i = 1; i <= 8; i++) await guests[0]!.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + (row.height * 2.1 * i) / 8);
       await guests[0]!.page.screenshot({ path: `${shots}/3b-dragging.png` });
       await guests[0]!.page.mouse.up();
-      await expect.poll(() => rankedNames(guests[0]!)).toEqual([before[1], before[2], before[0]]);
+      await expect.poll(() => rankedNames(guests[0]!)).toEqual([before[1], before[2], before[0], before[3]]);
     }
     // Everyone but the last player submits; the last one submits after a moment.
     for (const p of players.slice(0, 3)) await p.page.getByRole('button', { name: 'Submit ranking' }).click();

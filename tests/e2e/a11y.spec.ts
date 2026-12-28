@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { createRoom, joinRoom, phone, waitForQuestion, type Player } from './helpers.ts';
+import { createRoom, joinRoom, phone, rankedNames, waitForQuestion, type Player } from './helpers.ts';
 
 async function axe(page: Page, label: string) {
   // Let entrance animations finish so contrast is measured on the final colours.
@@ -62,13 +62,12 @@ test('the whole game can be played with a keyboard alone', async ({ browser }) =
   await host.page.keyboard.press('Enter');
   await waitForQuestion(host);
   // Tab to the first "move down" button and press it.
-  const first = host.page.locator('.rank-name').first();
-  const name = (await first.innerText()).replace(/^\d+\.\s*/, '');
+  const name = (await rankedNames(host))[0]!;
   const button = host.page.getByRole('button', { name: `Move ${name} down` });
   for (let i = 0; i < 12 && !(await button.evaluate((b) => b === document.activeElement)); i++) await host.page.keyboard.press('Tab');
   await expect(button).toBeFocused();
   await host.page.keyboard.press('Enter');
-  await expect(host.page.getByRole('status').filter({ hasText: `${name} moved to 2 of 2` })).toBeAttached();
+  await expect(host.page.getByRole('status').filter({ hasText: `${name} moved to 2 of 3` })).toBeAttached();
   await host.page.getByRole('button', { name: 'Submit ranking' }).focus();
   await host.page.keyboard.press('Enter');
   await expect(host.page.getByText('Your ranking')).toBeVisible();

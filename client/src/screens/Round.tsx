@@ -152,7 +152,7 @@ export function Question({ room }: { room: RoomView }) {
       ) : (
         <div className="rise field" style={{ gap: 'var(--space-2)' }}>
           <p className="label">Most likely</p>
-          <RankList order={order} players={players} onChange={change} disabled={timeUp || sending} />
+          <RankList order={order} players={players} me={room.me} onChange={change} disabled={timeUp || sending} />
           <p className="label">Least likely</p>
         </div>
       )}
@@ -178,7 +178,7 @@ export function Waiting({ room }: { room: RoomView }) {
   const inRound = r.targets.length > 0;
   const submitted = r.myRanking !== null;
   useScreenFocus(heading, submitted ? 'Ranking sent' : 'Waiting');
-  const ids = inRound ? [room.me, ...r.targets] : room.players.filter((p) => !p.left).map((p) => p.id);
+  const ids = inRound ? r.targets : room.players.filter((p) => !p.left).map((p) => p.id);
   const participants = room.players.filter((p) => ids.includes(p.id));
   const done = participants.filter((p) => r.submitted.includes(p.id)).length;
   return (

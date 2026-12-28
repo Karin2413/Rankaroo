@@ -203,13 +203,13 @@ describe('rounds', () => {
     expect(err(() => g.submit(g.ids[0]!, [...targets].reverse()))).toBe('ALREADY_SUBMITTED');
   });
 
-  it('rejects rankings that include yourself, miss someone or repeat someone', () => {
+  it('requires a ranking of the whole group, yourself included, with nobody missed or repeated', () => {
     const g = playing(4);
     const [me, a, b, c] = g.ids as [string, string, string, string];
-    for (const bad of [[me, a, b], [a, b], [a, a, b], [a, b, c, me], [a, b, 'stranger']]) {
+    for (const bad of [[a, b, c], [me, a, b], [a, a, b, c], [me, a, b, c, c], [me, a, b, 'stranger']]) {
       expect(err(() => g.submit(me, bad))).toBe('BAD_RANKING');
     }
-    void c;
+    expect(err(() => g.submit(me, [c, me, b, a]))).toBe('no error');
   });
 
   it('never reveals other rankings before the round is scored', () => {
@@ -231,14 +231,26 @@ describe('rounds', () => {
     }
   });
 
-  it('shows targets in an order that differs per player and never includes yourself', () => {
+  it('gives everyone the whole group, yourself included, each in their own order', () => {
     const g = playing(6);
     const orders = g.ids.map((id) => g.engine.view(id)!.round!.targets);
-    orders.forEach((o, i) => {
-      expect(o).toHaveLength(5);
-      expect(o).not.toContain(g.ids[i]);
-    });
-    expect(new Set(orders.map((o) => o.filter((x) => x !== g.ids[0] && x !== g.ids[1]).join())).size).toBeGreaterThan(1);
+    orders.forEach((o) => expect([...o].sort()).toEqual([...g.ids].sort()));
+    expect(new Set(orders.map((o) => o.join())).size).toBeGreaterThan(1);
+  });
+
+  it('scores 100 per person in the group’s spot, and shows which ones you got right', () => {
+    const g = playing(4);
+    const [a, b, c, d] = g.ids as [string, string, string, string];
+    g.submit(a, [a, b, c, d]);
+    g.submit(b, [b, a, c, d]);
+    g.submit(c, [a, b, d, c]);
+    g.submit(d, [a, c, b, d]);
+    g.advance(0);
+    const res = g.round().results!;
+    expect(res.group.map((x) => x.playerId)).toEqual([a, b, c, d]);
+    expect(Object.fromEntries(res.scores.map((s) => [s.playerId, s.points]))).toEqual({ [a]: 400, [b]: 200, [c]: 200, [d]: 200 });
+    const mine = g.engine.view(b)!.round!.results!.mine;
+    expect(mine.map((m) => m.hit)).toEqual([false, false, true, true]);
   });
 
   it('scores nobody when fewer than two rankings arrived', () => {
@@ -370,7 +382,7 @@ describe('connections', () => {
     const back = g.engine.resume(token);
     expect(back.playerId).toBe(g.ids[1]);
     g.engine.setConnected(back.playerId, true);
-    expect(g.engine.view(back.playerId)!.round!.targets).toHaveLength(2);
+    expect(g.engine.view(back.playerId)!.round!.targets).toHaveLength(3);
     expect(err(() => g.engine.resume('x'.repeat(43)))).toBe('SESSION_GONE');
   });
 
@@ -421,7 +433,7 @@ describe('connections', () => {
     t.engine.setConnected(r.ids[3]!, false);
     t.advance(t.engine.timing.dropAtStart);
     t.act(r.host.playerId, { type: 'start' });
-    expect(t.engine.view(r.ids[0]!)!.round!.targets).toHaveLength(2);
+    expect(t.engine.view(r.ids[0]!)!.round!.targets).toHaveLength(3);
     for (const id of r.ids.slice(0, 3)) t.act(id, { type: 'leave' });
     expect(t.db.get('SELECT COUNT(*) AS n FROM rooms')!.n).toBe(0);
   });

@@ -22,10 +22,12 @@ interface Drag {
  * The ranking. Rows move by dragging their handle (only the handle, so scrolling never reorders
  * by accident) or with the up and down buttons, which also serve keyboards and screen readers.
  */
-export function RankList({ order, players, onChange, disabled = false }: {
+export function RankList({ order, players, onChange, me, disabled = false }: {
   order: string[];
   players: Map<string, PlayerView>;
   onChange: (order: string[]) => void;
+  /** Your own id, so your row is marked: you rank yourself too. */
+  me?: string;
   disabled?: boolean;
 }) {
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -105,6 +107,7 @@ export function RankList({ order, players, onChange, disabled = false }: {
                 <Avatar avatar={p?.avatar ?? '0-0-0-0'} size={38} />
                 <span className="rank-name">
                   <span className="sr-only">{i + 1}. </span>{p?.name ?? 'Someone'}
+                  {id === me && <> <span className="you-tag">you</span></>}
                 </span>
                 <button type="button" className="tool" aria-label={`Move ${p?.name} up`} aria-disabled={i === 0 || disabled || undefined} onClick={() => move(i, i - 1)}>▲</button>
                 <button type="button" className="tool" aria-label={`Move ${p?.name} down`} aria-disabled={i === n - 1 || disabled || undefined} onClick={() => move(i, i + 1)}>▼</button>

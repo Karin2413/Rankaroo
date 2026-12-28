@@ -4,7 +4,7 @@ import {
   type ErrorCode, type FinalView, type Phase, type QuestionView, type ResultsView,
   type RoomView, type RoundView, type Settings,
 } from '../shared/protocol.ts';
-import { consensus, predict, standings, type Rankings } from '../shared/scoring.ts';
+import { consensus, MIN_SUBMISSIONS, predict, standings, type Rankings } from '../shared/scoring.ts';
 import type { Action } from '../shared/schema.ts';
 import type { Db, Row } from './db.ts';
 
@@ -234,8 +234,9 @@ export class Engine {
   private submit(round: Row, playerId: string, ranking: string[]) {
     const now = this.now();
     if (now > round.deadline + this.timing.grace) fail('TIME_UP');
-    const targets = this.participants(round.id).filter((id) => id !== playerId);
-    if (targets.length === this.participants(round.id).length) fail('BAD_REQUEST'); // not part of this round
+    // Everyone ranks the whole group, themselves included.
+    const targets = this.participants(round.id);
+    if (!targets.includes(playerId)) fail('BAD_REQUEST'); // not part of this round
     if (ranking.length !== targets.length || new Set(ranking).size !== ranking.length || !ranking.every((id) => targets.includes(id))) fail('BAD_RANKING');
 
     const earlier = this.rankings(round.id).get(playerId);
@@ -570,7 +571,7 @@ export class Engine {
         round.status === 'picking' && round.picker_id === playerId
           ? this.db.all('SELECT question_id FROM round_candidates WHERE round_id = ?', round.id).map((c) => this.question(c.question_id)!)
           : null,
-      targets: participants.includes(playerId) ? participants.filter((id) => id !== playerId).sort((a, b) => (order(a) < order(b) ? -1 : 1)) : [],
+      targets: participants.includes(playerId) ? [...participants].sort((a, b) => (order(a) < order(b) ? -1 : 1)) : [],
       myRanking: rankings.get(playerId) ?? null,
       submitted: [...rankings.keys()],
       results: round.status === 'scored' ? this.resultsView(round, playerId, participants, rankings, settings) : null,
@@ -579,15 +580,15 @@ export class Engine {
 
   private resultsView(round: Row, playerId: string, participants: string[], rankings: Rankings, settings: Settings): ResultsView {
     const group = consensus(participants, rankings);
-    const scores = this.db.all('SELECT player_id, points FROM round_scores WHERE round_id = ?', round.id);
+    const scores = this.db.all('SELECT player_id, points, accuracy FROM round_scores WHERE round_id = ?', round.id);
     return {
-      scored: rankings.size >= 2,
+      scored: rankings.size >= MIN_SUBMISSIONS,
       submissions: rankings.size,
       group: group.map((g) => ({ playerId: g.id, averagePlace: g.averagePlace, place: g.place })),
       scores: standings(scores.map((s) => ({ playerId: s.player_id as string, points: s.points as number })))
         .map((s) => ({ playerId: s.playerId, points: s.points, submitted: rankings.has(s.playerId) })),
       mine: predict(playerId, participants, rankings).comparison.map(({ id, ...c }) => ({ playerId: id, ...c })),
-      highlights: rankings.size >= 2 ? this.highlights(group, rankings, scores) : [],
+      highlights: rankings.size >= MIN_SUBMISSIONS ? this.highlights(group, rankings, scores) : [],
       answers: settings.revealAnswers ? [...rankings].map(([id, ranking]) => ({ playerId: id, ranking: [...ranking] })) : null,
     };
   }
@@ -613,17 +614,18 @@ export class Engine {
     });
     if (divided) list.push({ kind: 'divided', title: 'Split decision', text: `One of you put ${this.name(divided.id)} first. Someone else put ${this.name(divided.id)} last.` });
 
-    const perfect = scores.filter((s) => s.points === 1000).map((s) => s.player_id);
-    if (perfect.length) list.push({ kind: 'perfect', title: 'Perfect read', text: `${this.names(perfect)} called it exactly right.` });
-    const points = scores.filter((s) => rankings.has(s.player_id)).map((s) => s.points as number);
-    const average = points.reduce((a, b) => a + b, 0) / points.length;
-    if (average < 450) list.push({ kind: 'surprise', title: 'Nobody saw that coming', text: `The average score was only ${Math.round(average)}.` });
+    const perfect = scores.filter((s) => s.accuracy === 1).map((s) => s.player_id);
+    if (perfect.length) list.push({ kind: 'perfect', title: 'Perfect read', text: `${this.names(perfect)} put everyone in exactly the right spot.` });
+    // Guessing at random puts about one person in the right spot, whatever the group size.
+    const hits = scores.filter((s) => rankings.has(s.player_id)).map((s) => Math.round((s.points as number) / 100));
+    const average = hits.reduce((a, b) => a + b, 0) / hits.length;
+    if (average < 1) list.push({ kind: 'surprise', title: 'Nobody saw that coming', text: `On average, you got ${average.toFixed(1)} people in the right spot.` });
     return list.slice(0, 3);
   }
 
   private roundScores(sessionId: string): Row[] {
     return this.db.all(
-      `SELECT r.number, s.player_id, s.points, r.starts_at, sub.submitted_at, res.place
+      `SELECT r.number, s.player_id, s.points, s.accuracy, r.starts_at, sub.submitted_at, res.place
        FROM round_scores s JOIN rounds r ON r.id = s.round_id
        LEFT JOIN submissions sub ON sub.round_id = s.round_id AND sub.player_id = s.player_id
        LEFT JOIN round_results res ON res.round_id = s.round_id AND res.player_id = s.player_id
@@ -675,7 +677,10 @@ export class Engine {
     const answeredAll = (id: string) => submitted(id).length === rows[0]!.rounds.length;
 
     give('Crowd favourite', (id) => of(id).filter((s) => s.place === 1).length || null, (_, v) => `Ranked first by the group ${v === 1 ? 'once' : `${v} times`}`);
-    give('Mind reader', (id) => { const best = Math.max(0, ...of(id).map((s) => s.points)); return best >= 800 ? best : null; }, (id, v) => `Scored ${v} in round ${of(id).find((s) => s.points === v)!.number}`);
+    give('Mind reader', (id) => { const best = Math.max(0, ...of(id).map((s) => s.accuracy ?? 0)); return best >= 0.8 ? best : null; }, (id, v) => {
+      const round = of(id).find((s) => s.accuracy === v)!;
+      return `Got ${Math.round(round.points / 100)} of ${Math.round(round.points / 100 / v)} in the right spot in round ${round.number}`;
+    });
     give('Quick thinker', (id) => (answeredAll(id) ? -submitted(id).reduce((t, s) => t + Math.max(0, s.submitted_at - s.starts_at), 0) / submitted(id).length : null), (_, v) => `Submitted in ${Math.max(1, Math.round(-v / 1000))} seconds on average`);
     give('Own opinion', (id) => (answeredAll(id) ? -submitted(id).reduce((t, s) => t + s.points, 0) : null), () => 'Sees this group like nobody else does');
     return awards;
