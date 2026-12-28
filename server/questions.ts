@@ -1,0 +1,236 @@
+import type { CategoryId, Level } from '../shared/protocol.ts';
+
+/**
+ * The question bank. To extend it, add a line; the database syncs on start.
+ *
+ * House rules: every question works as "rank these people from most to least", for any group of
+ * 3 to 12. Tease habits, never looks, money troubles, health, identity or anything people can't laugh off.
+ * Levels are cumulative: "friends" also includes "family", "adults" includes everything.
+ */
+export const QUESTIONS: Record<CategoryId, Record<Level, string[]>> = {
+  funny: {
+    family: [
+      'Who would laugh at the worst possible moment?',
+      'Who would lose a staring contest in three seconds?',
+      'Who would get stuck in a revolving door?',
+      'Who would wave back at someone who wasn’t waving at them?',
+      'Who tells a joke and forgets the punchline?',
+      'Who would be the best villain in a cartoon?',
+      'Who would accidentally join a stranger’s family photo?',
+      'Who has the most recognisable laugh?',
+      'Who would get into an argument with a parrot?',
+    ],
+    friends: [
+      'Who would send a message about someone to that exact person?',
+      'Who would go viral for something embarrassing?',
+      'Who would get kicked out of a silent retreat first?',
+      'Who would confidently sing the wrong lyrics at karaoke?',
+    ],
+    adults: [
+      'Who has the most legendary night-out stories?',
+      'Who would make friends with the entire queue for the club toilets?',
+    ],
+  },
+  friendship: {
+    family: [
+      'Who would you call first if you were locked out?',
+      'Who gives the best hugs?',
+      'Who remembers every birthday?',
+      'Who gives the most honest advice?',
+      'Who would keep a secret the longest?',
+      'Who would drive two hours to help you move a sofa?',
+      'Who would organise the best surprise party?',
+      'Who is best at cheering someone up?',
+      'Who would share their last piece of chocolate?',
+    ],
+    friends: [
+      'Who takes three working days to reply to a message?',
+      'Who would accidentally ruin a surprise party?',
+      'Who starts the best group chat drama?',
+      'Who would be the best wingman or wingwoman?',
+    ],
+    adults: ['Who would you trust to look after you after one drink too many?', 'Who would you trust with your unlocked phone?'],
+  },
+  personality: {
+    family: [
+      'Who is the most competitive?',
+      'Who is the most stubborn when they know they’re wrong?',
+      'Who stays calmest in a crisis?',
+      'Who is the biggest daydreamer?',
+      'Who asks the most questions during a film?',
+      'Who would make the best detective?',
+      'Who would talk their way out of anything?',
+      'Who is the most curious?',
+      'Who cries first at a sad film?',
+      'Who would be the strictest teacher?',
+    ],
+    friends: [
+      'Who holds a grudge over a board game the longest?',
+      'Who gives the most unsolicited advice?',
+      'Who is most convincing when they have no idea what they’re talking about?',
+    ],
+    adults: ['Who is the biggest flirt without noticing it?', 'Who has the best poker face for a white lie?'],
+  },
+  everyday: {
+    family: [
+      'Who spends the longest in the shower?',
+      'Who hits snooze the most often?',
+      'Who has the most open tabs in their browser?',
+      'Who would put an empty milk carton back in the fridge?',
+      'Who has the tidiest bedroom?',
+      'Who loses their keys most often?',
+      'Who takes the longest to choose from a menu?',
+      'Who cooks the best dinner with an almost empty fridge?',
+      'Who falls asleep first on the sofa?',
+      'Who keeps the most plants alive?',
+    ],
+    friends: [
+      'Who says “five minutes” and means forty?',
+      'Who has the most unread messages right now?',
+      'Who has a drawer full of things they will never use?',
+    ],
+    adults: ['Who has the most creative excuse for cancelling plans?', 'Who recovers fastest from a hangover?'],
+  },
+  travel: {
+    family: [
+      'Who would miss the flight while already at the airport?',
+      'Who packs the biggest suitcase for a weekend?',
+      'Who would make the best travel guide?',
+      'Who would get lost with a map in their hand?',
+      'Who would survive longest without wifi on holiday?',
+      'Who would try the strangest local dish?',
+      'Who comes home with the most souvenirs?',
+      'Who plans the holiday down to the minute?',
+      'Who would learn the local language first?',
+    ],
+    friends: [
+      'Who would spend all their money on a holiday?',
+      'Who would befriend the whole hostel on the first night?',
+      'Who would book a one-way ticket on impulse?',
+      'Who gets a sunburn on the first day, every time?',
+    ],
+    adults: ['Who would come back from a city trip with a tattoo?', 'Who would have a holiday romance?'],
+  },
+  hypothetical: {
+    family: [
+      'Who would survive longest on a deserted island?',
+      'Who would be the best president of a tiny country?',
+      'Who would handle being invisible most responsibly?',
+      'Who would win a dance battle against a robot?',
+      'Who would be the first to befriend an alien?',
+      'Who would survive longest in a haunted house?',
+      'Who would do best in the Middle Ages?',
+      'Who would become the best superhero?',
+      'Who would last longest without speaking?',
+    ],
+    friends: [
+      'Who would spend a lottery win the fastest?',
+      'Who would start a cult by accident?',
+      'Who would survive longest in a zombie apocalypse?',
+      'Who would win a reality show by scheming?',
+    ],
+    adults: ['Who would run the most successful illegal casino?', 'Who would write the juiciest autobiography?'],
+  },
+  adventure: {
+    family: [
+      'Who would jump into freezing water first?',
+      'Who would climb the highest mountain?',
+      'Who would say yes to a parachute jump without thinking?',
+      'Who would scream loudest on a rollercoaster?',
+      'Who would sleep best in a tent during a storm?',
+      'Who would find the hidden treasure?',
+      'Who would sail around the world alone?',
+      'Who would run away fastest from a goose?',
+      'Who would build the best campfire?',
+    ],
+    friends: [
+      'Who would accept any dare?',
+      'Who would suggest a “shortcut” that takes four hours?',
+      'Who would talk everyone into a midnight swim?',
+    ],
+    adults: ['Who would go skinny-dipping first?', 'Who would still be dancing at sunrise?'],
+  },
+  work: {
+    family: [
+      'Who would make the best boss?',
+      'Who would start their own company?',
+      'Who would invent something that changes the world?',
+      'Who would have the messiest desk?',
+      'Who would be the best at a job interview?',
+      'Who would bring cake for no reason?',
+      'Who would become a famous chef?',
+      'Who would be the best kindergarten teacher?',
+      'Who would work on a beach with a laptop?',
+    ],
+    friends: [
+      'Who would fall asleep in a meeting?',
+      'Who would forget to mute themselves on a video call?',
+      'Who would accidentally hit reply all?',
+      'Who looks busiest while doing nothing?',
+    ],
+    adults: ['Who would give the wildest speech at the office party?', 'Who would quit their job with the most dramatic exit?'],
+  },
+  relationships: {
+    family: [
+      'Who is the most romantic?',
+      'Who would plan the best wedding?',
+      'Who will be the first one to marry?',
+      'Who would cry the most at a wedding?',
+      'Who would arrive late at their own wedding?',
+      'Who gives the most thoughtful presents?',
+      'Who would write the best love letter?',
+      'Who would be the most fun grandparent?',
+    ],
+    friends: [
+      'Who falls in love the fastest?',
+      'Who would plan the most original first date?',
+      'Who would forget their own anniversary?',
+      'Who would be the best matchmaker?',
+      'Who would talk about their pet for an entire date?',
+    ],
+    adults: [
+      'Who has the best terrible-date story?',
+      'Who would accidentally like an ex’s photo from years ago?',
+      'Who sends the best flirty messages?',
+    ],
+  },
+  mostlikely: {
+    family: [
+      'Who is most likely to become famous?',
+      'Who is most likely to win a quiz show?',
+      'Who is most likely to live past one hundred?',
+      'Who is most likely to adopt ten animals?',
+      'Who is most likely to write a bestseller?',
+      'Who is most likely to win an Olympic medal?',
+      'Who is most likely to move to another country?',
+      'Who is most likely to know all the lyrics?',
+      'Who is most likely to trip over nothing?',
+      'Who is most likely to break a world record nobody has heard of?',
+    ],
+    friends: [
+      'Who is most likely to cancel plans at the last minute?',
+      'Who is most likely to buy something ridiculous at three in the morning?',
+      'Who is most likely to cry because of a cute dog?',
+    ],
+    adults: ['Who is most likely to get married in Las Vegas?', 'Who is most likely to order one more round?'],
+  },
+  unexpected: {
+    family: [
+      'Who secretly has a hidden talent?',
+      'Who would keep the calmest with a bat in the living room?',
+      'Who would find a famous person’s phone and return it?',
+      'Who would accidentally become the mayor?',
+      'Who would talk to a duck if nobody was watching?',
+      'Who would win a hot dog eating contest by surprise?',
+      'Who would be the best at living without electricity for a week?',
+      'Who would turn out to be a secret agent?',
+      'Who would accidentally adopt a wild animal?',
+    ],
+    friends: [
+      'Who would have the strangest search history?',
+      'Who would disappear for a week and return with an amazing story?',
+      'Who would get recognised by a stranger for something odd?',
+    ],
+    adults: ['Who would be the most surprising person to meet at a karaoke bar at four in the morning?', 'Who would have a secret second life?'],
+  },
+};

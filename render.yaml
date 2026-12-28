@@ -1,0 +1,15 @@
+# Render Blueprint: one free web service built from the Dockerfile.
+# Free services have no disk, so rooms are lost when the service restarts or sleeps. Rooms only last
+# a few hours anyway, so that's acceptable.
+services:
+  - type: web
+    name: rank-your-friends
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATA_DIR
+        value: /tmp/data
