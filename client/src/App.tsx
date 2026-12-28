@@ -1,5 +1,6 @@
 import { addTransitionType, startTransition, useEffect, useReducer, ViewTransition } from 'react';
 import type { RoomView } from '../../shared/protocol.ts';
+import logo from './assets/rankaroo-stacked.svg';
 import { connection, useConnection } from './net.ts';
 import { Final } from './screens/Final.tsx';
 import { Home } from './screens/Home.tsx';
@@ -50,7 +51,7 @@ export function App() {
   }, [room]);
 
   let body;
-  if (restoring && !room) body = <div className="page splash"><p className="logo" aria-label="Loading">Rank<br />your<br />friends</p></div>;
+  if (restoring && !room) body = <div className="page splash"><p className="brand" role="status"><img src={logo} alt="Rankaroo, loading" width={645} height={410} /></p></div>;
   else if (!room) body = <Home />;
   else if (screen === 'lobby') body = <Lobby room={room} />;
   else if (screen.startsWith('picking')) body = <Picking room={room} />;

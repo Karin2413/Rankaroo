@@ -6,3 +6,5 @@ playwright-report/
 *.log
 .env
 .claude/settings.local.json
+# Reference logos bundled with the logo-design skill are third-party trademarks.
+.claude/skills/logo-design/assets/library/

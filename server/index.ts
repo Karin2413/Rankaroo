@@ -26,7 +26,7 @@ const networks = Object.entries(networkInterfaces())
   .flatMap(([name, list]) => (list ?? []).filter((i) => i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.')).map((i) => ({ name, address: i.address })))
   .sort((a, b) => Number(vpn.test(a.name)) - Number(vpn.test(b.name)) || Number(!a.address.startsWith('192.168.')) - Number(!b.address.startsWith('192.168.')));
 const lines = networks.map((n, i) => `  ${i === 0 ? 'On phones on the same wifi' : '  or, on other networks'}: http://${n.address}:${port}   (${n.name}${vpn.test(n.name) ? ', probably a VPN' : ''})`);
-console.log([`Rank your friends is running.`, `  On this computer: http://localhost:${port}`, ...lines].join('\n'));
+console.log([`Rankaroo is running.`, `  On this computer: http://localhost:${port}`, ...lines].join('\n'));
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {

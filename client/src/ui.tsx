@@ -86,7 +86,7 @@ export function Dialog({ open, onClose, title, children, labelledBy }: {
 /** Moves focus to the screen's heading when the screen changes, for keyboard and screen reader users. */
 export function useScreenFocus(ref: RefObject<HTMLElement | null>, title: string) {
   useEffect(() => {
-    document.title = `${title} · Rank your friends`;
+    document.title = `${title} · Rankaroo`;
     // Not on first load: the browser handles that, and stealing focus there is jarring.
     if (document.body.dataset.loaded) ref.current?.focus({ preventScroll: true });
     document.body.dataset.loaded = '1';

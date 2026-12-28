@@ -1,4 +1,4 @@
-# Rank your friends
+# Rankaroo
 
 A party game for 3 to 12 people on their own phones. Every round asks something like *“Who would survive longest on a deserted island?”*. Everyone ranks everyone else, the game works out the group's answer, and you score for how well you read the room.
 
@@ -98,7 +98,7 @@ client/   React 19 app: screens, Spotlight stage, drag-and-drop ranking, view tr
 shared/   protocol.ts (types shared by both sides), schema.ts (server-side validation), scoring.ts
 server/   db.ts (SQLite schema), game.ts (rules engine), app.ts (HTTP + WebSocket), questions.ts
 tests/    unit, engine and socket tests; e2e/ for browser games
-docs/     SCORING.md, design previews, screenshots
+docs/     SCORING.md, logo/ (logo files and usage guide), design previews, screenshots
 ```
 
 - **One source of truth.**

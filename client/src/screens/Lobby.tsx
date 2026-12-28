@@ -43,7 +43,7 @@ export function Lobby({ room }: { room: RoomView }) {
   const share = async () => {
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Rank your friends', text: `Join my game with code ${room.code}`, url: link });
+        await navigator.share({ title: 'Rankaroo', text: `Join my game with code ${room.code}`, url: link });
       } catch {
         // Closing the share sheet isn't an error.
       }

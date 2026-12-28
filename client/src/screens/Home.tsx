@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { AVATAR, LIMITS } from '../../../shared/protocol.ts';
+import logo from '../assets/rankaroo-stacked.svg';
 import { Avatar, AVATAR_COLOR_NAMES, AVATAR_COLORS, FACE_NAMES, HAT_NAMES, parseAvatar, SHAPE_NAMES } from '../Avatar.tsx';
 import { act, ActionError, connection, useConnection } from '../net.ts';
 import { loadProfile, randomAvatar, saveProfile, type Profile } from '../profile.ts';
@@ -70,9 +71,13 @@ export function Home() {
           <button type="button" className="tool" onClick={() => connection.dismissNotice()} aria-label="Dismiss">×</button>
         </p>
       )}
-      <h1 ref={heading} tabIndex={-1} className={mode === 'join' ? 'logo logo-small' : 'logo'} data-spotlight={mode === 'home' ? 'right' : undefined}>
-        {mode === 'join' ? 'Join a room' : <>Rank<br />your<br />friends</>}
-      </h1>
+      {mode === 'join' ? (
+        <h1 ref={heading} tabIndex={-1} className="logo logo-small">Join a room</h1>
+      ) : (
+        <h1 ref={heading} tabIndex={-1} className="brand" data-spotlight="right">
+          <img src={logo} alt="Rankaroo" width={645} height={410} />
+        </h1>
+      )}
 
       <div className="slab row">
         <Avatar avatar={profile.avatar} size={62} />

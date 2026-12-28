@@ -1,0 +1,32 @@
+{
+  "brand": "Rankaroo",
+  "tagline": "How well do you know your friends?",
+  "brief": "A party game for 3 to 12 friends on their own phones: everyone ranks everyone else, and you score for reading the room. It should feel playful, cheeky, social and bold, and fit the game's navy stage with red and yellow.",
+  "adjectives": ["playful", "cheeky", "social", "bold"],
+  "criteria": "Success: says 'ranking' and 'kangaroo' in one glance without clip art, reads at 16 px, works in one colour, sits on the navy stage.",
+  "mockups": ["app-icon", "favicon-tab", "website", "social", "sticker", "tshirt"],
+  "nav": ["How to play", "Create a room", "Join"],
+  "brand_color": "#001F5F",
+  "tile_color": "#001F5F",
+  "greyscale": false,
+  "designer": "Rankaroo",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "Joey ranking",
+      "symbol": "rankaroo-symbol.svg",
+      "lockup": "rankaroo-horizontal.svg",
+      "symbol_on_tile": "rankaroo-symbol-color.svg",
+      "lockup_on_dark": "rankaroo-horizontal-color.svg",
+      "idea": "A kangaroo pouch holds a three-bar ranking, and the winner is a joey peeking out.",
+      "rationale": [
+        "Pouch plus bars tells the whole game, ranking and kangaroo, in one mark",
+        "First place in the middle echoes the game's podium screen",
+        "Two colours from the game: yellow for the pouch and runners-up, white for the winner",
+        "A simplified cut (pouch and joey only) keeps the favicon clear at 16 px"
+      ]
+    }
+  ],
+  "recommendation": "Joey ranking, in yellow and white on the navy stage, with the small cut for favicons.",
+  "next_steps": ["Put the logo on the home screen and app icons", "Rename the game to Rankaroo everywhere", "Ship it to the live site"]
+}
