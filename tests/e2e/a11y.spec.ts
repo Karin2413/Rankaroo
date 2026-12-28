@@ -27,8 +27,18 @@ test('every screen passes axe and fits a 320px phone', async ({ browser }) => {
   await host.page.keyboard.press('Escape');
   await expect(host.page.getByRole('button', { name: 'How to play' })).toBeFocused();
   await host.page.getByRole('button', { name: 'Change look' }).click();
-  await axe(host.page, 'avatar editor');
+  await axe(host.page, 'avatar picker');
+  await noSideScroll(host.page, 'avatar picker');
+  await host.page.getByRole('radio', { name: 'Build your own' }).check();
+  await axe(host.page, 'avatar builder');
   await host.page.getByRole('button', { name: 'Done' }).click();
+  await host.page.getByRole('button', { name: 'Your question collections' }).click();
+  await host.page.getByRole('button', { name: 'New collection' }).click();
+  await host.page.getByLabel(/Start with “Who…”/).fill('Who is the best cook?');
+  await host.page.getByRole('button', { name: 'Add', exact: true }).click();
+  await axe(host.page, 'collection editor');
+  await noSideScroll(host.page, 'collection editor');
+  await host.page.keyboard.press('Escape');
 
   const code = await createRoom(host);
   for (const p of players.slice(1)) await joinRoom(p, code);
@@ -37,7 +47,21 @@ test('every screen passes axe and fits a 320px phone', async ({ browser }) => {
   await noSideScroll(host.page, 'lobby');
   await host.page.getByRole('button', { name: 'Change settings' }).click();
   await axe(host.page, 'settings');
-  await host.page.getByRole('button', { name: 'Close' }).click();
+  await host.page.getByLabel('Everyone can add questions. You approve each one first.').check();
+  await host.page.getByRole('button', { name: 'Save settings' }).click();
+  await guest.page.getByRole('button', { name: 'Add questions' }).click();
+  await guest.page.getByLabel(/Start with “Who…”/).fill('Who is most likely to sleep through an alarm?');
+  await guest.page.getByRole('button', { name: 'Add', exact: true }).click();
+  await axe(guest.page, 'questions (guest)');
+  await noSideScroll(guest.page, 'questions (guest)');
+  await guest.page.keyboard.press('Escape');
+  await host.page.getByRole('button', { name: 'Review questions' }).click();
+  await axe(host.page, 'questions review (host)');
+  await host.page.screenshot({ path: 'docs/screens/13-review-320.png', fullPage: true });
+  await host.page.keyboard.press('Escape');
+  await host.page.getByRole('button', { name: 'Change your look' }).click();
+  await axe(host.page, 'avatar picker in lobby');
+  await host.page.getByRole('button', { name: 'Done' }).click();
 
   await host.page.getByRole('button', { name: 'Start game' }).click();
   await Promise.all(players.map(waitForQuestion));

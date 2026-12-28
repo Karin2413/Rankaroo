@@ -380,6 +380,56 @@ dialog::backdrop { background: #000a2acc; }
 .swatch input:checked + span { background: var(--slab); box-shadow: inset 0 0 0 3px var(--yellow); }
 .swatch input:focus-visible + span { outline: var(--focus); outline-offset: 3px; }
 
+/* ---------- Your own questions ---------- */
+.sub { font-weight: 850; font-size: 1.1rem; }
+.credit { width: fit-content; background: var(--yellow); color: var(--stage); padding: 0 var(--space-2); font-weight: 800; font-size: 0.95rem; }
+/* The preview is a little stage: the same beam, the same type as the round screen. */
+.preview { position: relative; isolation: isolate; overflow: hidden; margin: 0; padding: var(--space-5) var(--space-4) var(--space-4); background: var(--stage-floor); display: grid; gap: var(--space-3); }
+.preview::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--beam); clip-path: polygon(8% 0, 22% 0, 72% 100%, 0 100%); }
+.preview-question { font-size: clamp(1.9rem, 8vw, 2.4rem); overflow-wrap: anywhere; }
+.counter { justify-self: end; color: var(--ink-soft); }
+.textarea { min-height: 8rem; padding-block: var(--space-3); resize: vertical; line-height: 1.35; }
+.lines { display: grid; gap: var(--space-1); max-height: 12rem; overflow-y: auto; }
+.line { display: flex; gap: var(--space-2); font-size: 0.95rem; }
+.line > span:first-child { color: var(--green); font-weight: 900; width: 1rem; flex: none; }
+.line.bad > span:first-child { color: #ff9b9b; }
+.line small { display: block; color: #ffc2c2; font-weight: 700; }
+.q-list { display: grid; gap: var(--space-2); }
+.q-item { background: var(--navy-chip); box-shadow: 0 0 0 1.5px #ffffff30; padding: var(--space-3); display: grid; gap: var(--space-2); }
+.q-item.row { display: flex; }
+.q-item.editing { box-shadow: 0 0 0 3px var(--yellow); }
+.q-text { font-weight: 750; overflow-wrap: anywhere; }
+.q-meta { color: var(--ink-soft); display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.status { padding: 0 var(--space-2); font-weight: 800; font-size: 0.85rem; }
+.status.wait { background: var(--yellow); color: var(--stage); }
+.status.ok { background: var(--green); color: var(--stage); }
+.q-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.q-actions .tool { min-height: 2.75rem; padding-inline: var(--space-3); }
+.tool.approve { background: var(--green); color: var(--stage); }
+
+/* ---------- Avatar picker ---------- */
+.look-head { display: flex; align-items: center; gap: var(--space-4); }
+.look-preview { background: var(--stage-floor); padding: var(--space-3) var(--space-4) var(--space-2); }
+.tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tabs .option span { white-space: nowrap; min-width: 0; }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr)); gap: var(--space-2); }
+.pick { position: relative; display: grid; justify-items: center; gap: 2px; padding: var(--space-2) var(--space-1); background: #ffffff10; box-shadow: inset 0 0 0 2px #ffffff26; cursor: pointer; min-height: 5.5rem; }
+.pick input { position: absolute; inset: 0; z-index: 1; opacity: 0; margin: 0; cursor: pointer; }
+.pick-face { position: relative; display: grid; place-items: center; }
+.pick-name { font-size: 0.8rem; font-weight: 750; text-align: center; line-height: 1.1; }
+.pick:has(input:checked) { background: var(--slab); box-shadow: inset 0 0 0 3px var(--yellow); }
+.pick:has(input:focus-visible) { outline: var(--focus); outline-offset: 3px; }
+.pick.taken { cursor: not-allowed; }
+.pick.taken .pick-face { opacity: 0.35; }
+.pick-owner { position: absolute; top: var(--space-1); left: 50%; translate: -50% 0; max-width: calc(100% - 0.5rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--stage); padding: 0 var(--space-1); font-size: 0.75rem; font-weight: 800; }
+.pick .tick { top: -2px; bottom: auto; right: -8px; }
+.swatch.taken span { opacity: 0.35; }
+@media (forced-colors: active) { .pick:has(input:checked) { outline: 3px solid Highlight; } }
+
+::view-transition-new(.pick) { animation: 320ms cubic-bezier(0.3, 1.5, 0.5, 1) both vt-pop; }
+::view-transition-old(.pick-out) { animation: var(--duration-exit) ease-in both vt-fade reverse; }
+::view-transition-new(.fade) { animation: var(--duration-enter) ease-out both vt-fade; }
+
 /* ---------- Connection ---------- */
 .offline {
   position: fixed;

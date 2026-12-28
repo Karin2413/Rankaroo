@@ -1,6 +1,9 @@
-import { useId, useMemo, useRef, useState, ViewTransition } from 'react';
+import { useMemo, useRef, useState, ViewTransition } from 'react';
 import { renderSVG } from 'uqr';
-import { CATEGORIES, LEVELS, LIMITS, type RoomView, type Settings } from '../../../shared/protocol.ts';
+import { CATEGORIES, LEVELS, LIMITS, OWN_SHARES, QUESTION_MODES, type RoomView, type Settings } from '../../../shared/protocol.ts';
+import { AvatarPicker } from '../AvatarPicker.tsx';
+import { saveProfile, loadProfile } from '../profile.ts';
+import { QuestionsDialog } from './Questions.tsx';
 import { Avatar } from '../Avatar.tsx';
 import { act, ActionError, connection } from '../net.ts';
 import { Dialog, ErrorText, useScreenFocus } from '../ui.tsx';
@@ -11,8 +14,22 @@ const LEVEL_TEXT: Record<(typeof LEVELS)[number], [string, string]> = {
   adults: ['Adults', 'Dating, drinks and nights out'],
 };
 
+export const MODE_TEXT: Record<Settings['questionMode'], [string, string]> = {
+  standard: ['Standard', 'Rankaroo’s questions only'],
+  mix: ['Mix', 'Rankaroo’s and your own'],
+  own: ['Own only', 'Only the group’s questions'],
+};
+export const SHARE_TEXT: Record<Settings['ownShare'], string> = { 25: 'Now and then', 50: 'Half the time', 75: 'Mostly' };
+
 export const summary = (s: Settings) =>
-  `${s.rounds} rounds, ${s.seconds} seconds, ${LEVEL_TEXT[s.level][0].toLowerCase()} questions${s.pickQuestions ? ', players pick' : ''}`;
+  [
+    `${s.rounds} rounds`,
+    `${s.seconds} seconds`,
+    s.questionMode === 'own' ? 'your own questions only' : `${LEVEL_TEXT[s.level][0].toLowerCase()} questions`,
+    s.questionMode === 'mix' ? `your own ${SHARE_TEXT[s.ownShare].toLowerCase()}` : '',
+    s.playerQuestions ? 'everyone adds questions' : '',
+    s.pickQuestions ? 'players pick' : '',
+  ].filter(Boolean).join(', ');
 
 export function Lobby({ room }: { room: RoomView }) {
   const me = room.players.find((p) => p.id === room.me)!;
@@ -23,6 +40,15 @@ export function Lobby({ room }: { room: RoomView }) {
   const [qrOpen, setQrOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [removeQuestions, setRemoveQuestions] = useState(true);
+  const [questionsOpen, setQuestionsOpen] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false);
+  // Set by the home screen when the room had to give you another look.
+  const [lookNote, setLookNote] = useState(() => {
+    const note = sessionStorage.getItem('ryf.lookNote');
+    sessionStorage.removeItem('ryf.lookNote');
+    return note;
+  });
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,6 +57,13 @@ export function Lobby({ room }: { room: RoomView }) {
   const link = `${location.origin}/join/${room.code}`;
   const qr = useMemo(() => renderSVG(link, { border: 1, whiteColor: '#ffffff', blackColor: '#001F5F' }), [link]);
   const missing = LIMITS.minPlayers - present.length;
+  const ownShort = room.settings.questionMode === 'own' ? room.settings.rounds - room.questionCounts.approved : 0;
+  const canAddQuestions = me.isHost || room.settings.playerQuestions;
+  const taken = useMemo(() => new Map(present.filter((p) => p.id !== me.id).map((p) => [p.avatar, p.name])), [present, me.id]);
+  const changeLook = async (avatar: string) => {
+    await act({ type: 'avatar', avatar });
+    saveProfile({ ...loadProfile(), avatar });
+  };
 
   const copy = async (text: string, done: string) => {
     try {
@@ -67,6 +100,12 @@ export function Lobby({ room }: { room: RoomView }) {
         <h1 ref={heading} tabIndex={-1} className="label">Room code</h1>
         <p className="code" aria-label={room.code.split('').join(' ')} translate="no" data-spotlight="left">{room.code}</p>
       </div>
+      {lookNote && (
+        <p className="notice" role="status">
+          {lookNote}
+          <button type="button" className="tool" onClick={() => setLookNote(null)} aria-label="Dismiss">×</button>
+        </p>
+      )}
       <div className="tools">
         <button type="button" className="tool" onClick={share}>Share link</button>
         <button type="button" className="tool" onClick={() => copy(room.code, 'Code copied')}>Copy code</button>
@@ -91,31 +130,55 @@ export function Lobby({ room }: { room: RoomView }) {
                   tick={p.ready}
                   away={!p.connected}
                   isMe={p.id === room.me}
-                  onSelect={me.isHost && p.id !== me.id ? () => setRemoving(p.id) : undefined}
+                  onSelect={me.isHost && p.id !== me.id ? () => { setRemoving(p.id); setRemoveQuestions(true); } : undefined}
                 />
               </li>
             </ViewTransition>
           ))}
           {present.length < room.settings.maxPlayers && <li aria-hidden="true" className="person"><span className="seat" /></li>}
         </ul>
+        <button type="button" className="quiet" style={{ justifySelf: 'center' }} onClick={() => setLookOpen(true)}>Change your look</button>
       </section>
+
+      {(canAddQuestions || room.questionCounts.approved + room.questionCounts.pending > 0) && (
+        <section className="slab row" aria-labelledby="questions-heading">
+          <div className="grow">
+            <h2 id="questions-heading" className="sub">Your own questions</h2>
+            <p className="small">
+              {room.questionCounts.approved} in the game
+              {room.questionCounts.pending > 0 && <>, <b>{room.questionCounts.pending} waiting{me.isHost ? ' for you' : ''}</b></>}
+              {room.settings.questionMode === 'standard' && room.questionCounts.approved > 0 && '. Not used: questions are set to Standard'}
+            </p>
+          </div>
+          <button type="button" className="tool" onClick={() => setQuestionsOpen(true)}>
+            {me.isHost && room.questionCounts.pending ? 'Review' : canAddQuestions ? 'Add' : 'View'}
+            <span className="sr-only"> questions</span>
+          </button>
+        </section>
+      )}
 
       <div className="bottom">
         <div className="panel row small">
-          <p className="grow">{summary(room.settings)}{room.customCount ? `, ${room.customCount} of your own` : ''}</p>
+          <p className="grow">{summary(room.settings)}</p>
           {me.isHost && <button type="button" className="link" onClick={() => setSettingsOpen(true)}>Change<span className="sr-only"> settings</span></button>}
         </div>
         {error && <ErrorText id="lobby-error">{error}</ErrorText>}
         {me.isHost ? (
           <>
             {missing > 0 && <p className="center small" id="start-hint">Waiting for {missing} more {missing === 1 ? 'player' : 'players'}…</p>}
+            {missing <= 0 && ownShort > 0 && (
+              <p className="center small" id="start-hint">Add {ownShort} more approved {ownShort === 1 ? 'question' : 'questions'}, or pick fewer rounds.</p>
+            )}
             <button
               type="button"
               className="btn btn-primary"
-              aria-disabled={missing > 0 || undefined}
-              aria-describedby={missing > 0 ? 'start-hint' : undefined}
+              aria-disabled={missing > 0 || ownShort > 0 || undefined}
+              aria-describedby={missing > 0 || ownShort > 0 ? 'start-hint' : undefined}
               aria-busy={busy || undefined}
-              onClick={() => (missing > 0 ? setError(`You need at least ${LIMITS.minPlayers} players to start.`) : run({ type: 'start' }))}
+              onClick={() =>
+                missing > 0 ? setError(`You need at least ${LIMITS.minPlayers} players to start.`)
+                : ownShort > 0 ? setError(`Own only needs ${room.settings.rounds} approved questions. Add ${ownShort} more, or pick fewer rounds.`)
+                : run({ type: 'start' })}
             >
               Start game
             </button>
@@ -138,12 +201,15 @@ export function Lobby({ room }: { room: RoomView }) {
       <LeaveDialog open={leaving} onClose={() => setLeaving(false)} />
       <Dialog open={removing !== null} onClose={() => setRemoving(null)} title={`Remove ${room.players.find((p) => p.id === removing)?.name ?? ''}?`}>
         <p>They can join again with the code.</p>
+        <label className="switch"><input type="checkbox" checked={removeQuestions} onChange={(e) => setRemoveQuestions(e.target.checked)} />Also remove the questions they sent in</label>
         <div className="split">
           <button type="button" className="btn btn-secondary" onClick={() => setRemoving(null)}>Keep</button>
-          <button type="button" className="btn btn-primary" onClick={() => { run({ type: 'removePlayer', playerId: removing! }); setRemoving(null); }}>Remove</button>
+          <button type="button" className="btn btn-primary" onClick={() => { run({ type: 'removePlayer', playerId: removing!, removeQuestions }); setRemoving(null); }}>Remove</button>
         </div>
       </Dialog>
       {me.isHost && <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} room={room} />}
+      <QuestionsDialog open={questionsOpen} onClose={() => setQuestionsOpen(false)} room={room} />
+      <AvatarPicker open={lookOpen} onClose={() => setLookOpen(false)} avatar={me.avatar} onChange={changeLook} taken={taken} />
     </main>
   );
 }
@@ -191,15 +257,11 @@ export function LeaveDialog({ open, onClose }: { open: boolean; onClose: () => v
 
 function SettingsDialog({ open, onClose, room }: { open: boolean; onClose: () => void; room: RoomView }) {
   const [draft, setDraft] = useState<Settings>(room.settings);
-  const [question, setQuestion] = useState('');
   const [error, setError] = useState('');
-  const [questionError, setQuestionError] = useState('');
-  const qid = useId();
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const reset = () => {
     setDraft(room.settings);
     setError('');
-    setQuestionError('');
   };
 
   const save = async () => {
@@ -208,17 +270,6 @@ function SettingsDialog({ open, onClose, room }: { open: boolean; onClose: () =>
       onClose();
     } catch (e) {
       setError((e as ActionError).message);
-    }
-  };
-  const add = async () => {
-    const text = question.trim();
-    if (!text) return setQuestionError('Type a question first.');
-    try {
-      await act({ type: 'addQuestion', text: /[?!.]$/.test(text) ? text : `${text}?` });
-      setQuestion('');
-      setQuestionError('');
-    } catch (e) {
-      setQuestionError((e as ActionError).message);
     }
   };
   const radios = <K extends 'rounds' | 'seconds'>(key: K, values: readonly Settings[K][], unit: string) => (
@@ -243,6 +294,34 @@ function SettingsDialog({ open, onClose, room }: { open: boolean; onClose: () =>
         </select>
       </div>
       <fieldset>
+        <legend>Questions</legend>
+        <div className="options">
+          {QUESTION_MODES.map((m) => (
+            <label key={m} className="option">
+              <input type="radio" name="question-mode" checked={draft.questionMode === m} onChange={() => set('questionMode', m)} />
+              <span style={{ textAlign: 'center' }}>{MODE_TEXT[m][0]}<small style={{ fontWeight: 600 }}>{MODE_TEXT[m][1]}</small></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {draft.questionMode === 'mix' && (
+        <fieldset>
+          <legend>How often your own come up</legend>
+          <div className="options">
+            {OWN_SHARES.map((v) => (
+              <label key={v} className="option">
+                <input type="radio" name="own-share" checked={draft.ownShare === v} onChange={() => set('ownShare', v)} />
+                <span style={{ textAlign: 'center' }}>{SHARE_TEXT[v]}<small style={{ fontWeight: 600 }}>about {v}% of rounds</small></span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <label className="switch">
+        <input type="checkbox" checked={draft.playerQuestions} onChange={(e) => set('playerQuestions', e.target.checked)} />
+        Everyone can add questions. You approve each one first.
+      </label>
+      {draft.questionMode !== 'own' && <><fieldset>
         <legend>Questions for</legend>
         <div className="options">
           {LEVELS.map((l) => (
@@ -271,44 +350,12 @@ function SettingsDialog({ open, onClose, room }: { open: boolean; onClose: () =>
           <button type="button" className="link" onClick={() => set('categories', CATEGORIES.map((c) => c.id))}>Select all</button>
           <button type="button" className="link" onClick={() => set('categories', [])}>Clear</button>
         </div>
-      </fieldset>
+      </fieldset></>}
       <fieldset>
         <legend>Rules</legend>
         <label className="switch"><input type="checkbox" checked={draft.revealAnswers} onChange={(e) => set('revealAnswers', e.target.checked)} />Show everyone’s rankings after each round</label>
         <label className="switch"><input type="checkbox" checked={draft.pickQuestions} onChange={(e) => set('pickQuestions', e.target.checked)} />Players take turns picking the question</label>
       </fieldset>
-      <section className="field" aria-labelledby={`${qid}-h`}>
-        <h3 id={`${qid}-h`} style={{ fontWeight: 800, fontSize: '1.1rem' }}>Your own questions</h3>
-        {room.customQuestions.length > 0 && (
-          <ul className="field">
-            {room.customQuestions.map((q) => (
-              <li key={q.id} className="row slab">
-                <span className="grow">{q.text}</span>
-                <button type="button" className="tool" aria-label={`Remove “${q.text}”`} onClick={() => act({ type: 'removeQuestion', questionId: q.id })}>×</button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <label htmlFor={qid} className="label">Start with “Who…” so everyone can be ranked</label>
-        <div className="row">
-          <input
-            id={qid}
-            className="input grow"
-            name="custom-question"
-            autoComplete="off"
-            maxLength={LIMITS.questionLength}
-            placeholder="Who would…"
-            value={question}
-            enterKeyHint="done"
-            aria-invalid={!!questionError || undefined}
-            aria-describedby={questionError ? `${qid}-e` : undefined}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
-          />
-          <button type="button" className="tool" onClick={add}>Add</button>
-        </div>
-        {questionError && <ErrorText id={`${qid}-e`}>{questionError}</ErrorText>}
-      </section>
       {error && <ErrorText id="settings-error">{error}</ErrorText>}
       <button type="button" className="btn btn-primary" onClick={save}>Save settings</button>
     </Dialog>

@@ -1,9 +1,11 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
   CATEGORIES, DEFAULT_SETTINGS, LEVELS, LIMITS,
-  type ErrorCode, type FinalView, type Phase, type QuestionView, type ResultsView,
+  type ActionResult, type CustomQuestionView, type ErrorCode, type FinalView, type Phase, type QuestionView, type ResultsView,
   type RoomView, type RoundView, type Settings,
 } from '../shared/protocol.ts';
+import { freeAvatar } from '../shared/avatars.ts';
+import { QUESTION_MIN, questionKey } from '../shared/questionText.ts';
 import { consensus, MIN_SUBMISSIONS, predict, standings, type Rankings } from '../shared/scoring.ts';
 import type { Action } from '../shared/schema.ts';
 import type { Db, Row } from './db.ts';
@@ -57,6 +59,8 @@ export interface EngineOptions {
 }
 
 type PlayerAction = Exclude<Action, { type: 'create' | 'join' | 'resume' }>;
+/** A new seat. `avatar` is set when the chosen look was taken and the player got another. */
+export interface Joined { playerId: string; roomId: string; token: string; avatar?: string }
 
 /**
  * The authoritative game. All state lives in the database; this class holds none, so a server
@@ -78,7 +82,7 @@ export class Engine {
 
   // ---- joining ----
 
-  create(name: string, avatar: string) {
+  create(name: string, avatar: string): Joined {
     return this.db.tx(() => {
       const roomId = randomUUID();
       const now = this.now();
@@ -94,7 +98,7 @@ export class Engine {
     });
   }
 
-  join(code: string, name: string, avatar: string) {
+  join(code: string, name: string, avatar: string): Joined {
     return this.db.tx(() => {
       const room = this.db.get('SELECT * FROM rooms WHERE code = ?', code) ?? fail('ROOM_NOT_FOUND');
       if (room.phase !== 'LOBBY') fail('GAME_STARTED');
@@ -102,7 +106,9 @@ export class Engine {
       if (present.length >= this.settings(room.id).maxPlayers) fail('ROOM_FULL');
       if (present.some((p) => p.name_key === nameKey(name))) fail('NAME_TAKEN');
       this.touch(room.id);
-      return this.addPlayer(room.id, name, avatar);
+      // Everyone in a room looks different, so people are easy to tell apart while ranking.
+      const look = freeAvatar(avatar, new Set(present.map((p) => p.avatar as string)), this.random);
+      return { ...this.addPlayer(room.id, name, look), ...(look !== avatar ? { avatar: look } : {}) };
     });
   }
 
@@ -133,7 +139,7 @@ export class Engine {
 
   // ---- player actions ----
 
-  act(playerId: string, action: PlayerAction): { removed?: string } {
+  act(playerId: string, action: PlayerAction): { removed?: string; result?: ActionResult } {
     return this.db.tx(() => {
       const me = this.db.get('SELECT * FROM players WHERE id = ? AND left_at IS NULL', playerId) ?? fail('NOT_IN_ROOM');
       const room = this.room(me.room_id);
@@ -156,25 +162,76 @@ export class Engine {
           if (action.settings.maxPlayers < this.present(room.id).length) fail('TOO_FEW_SEATS');
           this.saveSettings(room.id, action.settings);
           return {};
-        case 'addQuestion': {
-          hostOnly();
+        case 'avatar': {
           during('LOBBY');
-          const { count } = this.db.get('SELECT COUNT(*) AS count FROM questions WHERE room_id = ? AND active = 1', room.id)!;
-          if (count >= LIMITS.customQuestions) fail('TOO_MANY_QUESTIONS');
-          this.db.run("INSERT INTO questions (id, level, text, room_id) VALUES (?, 'family', ?, ?)", randomUUID(), action.text, room.id);
+          if (this.present(room.id).some((p) => p.id !== playerId && p.avatar === action.avatar)) fail('AVATAR_TAKEN');
+          this.db.run('UPDATE players SET avatar = ? WHERE id = ?', action.avatar, playerId);
           return {};
         }
-        case 'removeQuestion':
+        case 'addQuestions': {
+          during('LOBBY');
+          const isHost = room.host_id === playerId;
+          if (!isHost && !this.settings(room.id).playerQuestions) fail('QUESTIONS_CLOSED');
+          if (action.texts.some((t) => t.length < QUESTION_MIN)) fail('QUESTION_TOO_SHORT');
+          const seen = this.takenKeys(room.id);
+          const fresh: string[] = [];
+          for (const text of action.texts) {
+            const key = questionKey(text);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            fresh.push(text);
+          }
+          const duplicates = action.texts.length - fresh.length;
+          if (!fresh.length && action.texts.length === 1) fail('DUPLICATE_QUESTION');
+          const count = (sql: string) => this.db.get(`SELECT COUNT(*) AS n FROM questions WHERE room_id = ? AND active = 1${sql}`, room.id, ...(sql ? [playerId] : []))!.n as number;
+          if (count('') + fresh.length > LIMITS.customQuestions) fail('TOO_MANY_QUESTIONS');
+          if (count(' AND author_id = ?') + fresh.length > LIMITS.questionsPerPlayer) fail('TOO_MANY_OF_YOURS');
+          for (const text of fresh) {
+            this.db.run(
+              "INSERT INTO questions (id, level, text, room_id, status, author_id, anonymous, qkey) VALUES (?, 'family', ?, ?, ?, ?, ?, ?)",
+              randomUUID(), text, room.id, isHost ? 'approved' : 'pending', playerId, +action.anonymous, questionKey(text),
+            );
+          }
+          return { result: { added: fresh.length, duplicates } };
+        }
+        case 'editQuestion': {
+          during('LOBBY');
+          const q = this.ownQuestion(room, action.questionId, playerId);
+          if (action.text.length < QUESTION_MIN) fail('QUESTION_TOO_SHORT');
+          if (this.takenKeys(room.id, q.id).has(questionKey(action.text))) fail('DUPLICATE_QUESTION');
+          const isHost = room.host_id === playerId;
+          const isAuthor = q.author_id === playerId;
+          // The host reviews what players write, so an author's change goes back for review.
+          const status = isHost ? q.status : 'pending';
+          this.db.run(
+            'UPDATE questions SET text = ?, qkey = ?, status = ?, anonymous = ? WHERE id = ?',
+            action.text, questionKey(action.text), status, isAuthor ? +action.anonymous : q.anonymous, q.id,
+          );
+          return {};
+        }
+        case 'removeQuestion': {
+          during('LOBBY');
+          const q = this.ownQuestion(room, action.questionId, playerId);
+          // Kept but retired: earlier games may refer to it.
+          this.db.run('UPDATE questions SET active = 0 WHERE id = ?', q.id);
+          return {};
+        }
+        case 'approveQuestion':
           hostOnly();
           during('LOBBY');
-          // Kept but retired: earlier games may refer to it.
-          this.db.run('UPDATE questions SET active = 0 WHERE id = ? AND room_id = ?', action.questionId, room.id);
+          if (this.db.run("UPDATE questions SET status = 'approved' WHERE id = ? AND room_id = ? AND active = 1", action.questionId, room.id) !== 1) fail('BAD_REQUEST');
+          return {};
+        case 'approveAll':
+          hostOnly();
+          during('LOBBY');
+          this.db.run("UPDATE questions SET status = 'approved' WHERE room_id = ? AND active = 1", room.id);
           return {};
         case 'removePlayer':
           hostOnly();
           during('LOBBY');
           if (action.playerId === playerId) fail('BAD_REQUEST');
           if (!this.present(room.id).some((p) => p.id === action.playerId)) fail('BAD_REQUEST');
+          if (action.removeQuestions) this.db.run('UPDATE questions SET active = 0 WHERE room_id = ? AND author_id = ?', room.id, action.playerId);
           this.depart(room, action.playerId);
           return { removed: action.playerId };
         case 'leave':
@@ -350,7 +407,7 @@ export class Engine {
     }
     if (this.present(room.id).length < LIMITS.minPlayers) fail('NEED_PLAYERS');
     const settings = this.settings(room.id);
-    if (this.pool(room.id, settings).length < settings.rounds) fail('NEED_QUESTIONS');
+    if (this.pool(room.id, settings).length < settings.rounds) fail(settings.questionMode === 'own' ? 'NEED_OWN_QUESTIONS' : 'NEED_QUESTIONS');
 
     const sessionId = randomUUID();
     const { number } = this.db.get('SELECT COUNT(*) + 1 AS number FROM game_sessions WHERE room_id = ?', room.id)!;
@@ -444,15 +501,32 @@ export class Engine {
 
   // ---- questions ----
 
+  /** Every question this game may use. Questions waiting for the host's review never come up. */
   private pool(roomId: string, settings: Settings): Row[] {
     const levels = LEVELS.slice(0, LEVELS.indexOf(settings.level) + 1) as string[];
     return this.db
       .all(
         `SELECT id, level, room_id FROM questions WHERE active = 1 AND
-         (room_id = ?1 OR (room_id IS NULL AND category_id IN (SELECT category_id FROM room_categories WHERE room_id = ?1)))
+         ((room_id = ?1 AND status = 'approved') OR (room_id IS NULL AND category_id IN (SELECT category_id FROM room_categories WHERE room_id = ?1)))
          ORDER BY id`, roomId,
       )
-      .filter((q) => q.room_id !== null || levels.includes(q.level));
+      .filter((q) => (q.room_id === null ? settings.questionMode !== 'own' && levels.includes(q.level) : settings.questionMode !== 'standard'));
+  }
+
+  /** Duplicate keys in use: the room's live questions, waiting ones too, and the whole bank. */
+  private takenKeys(roomId: string, except?: string): Set<string> {
+    return new Set(
+      this.db
+        .all('SELECT qkey FROM questions WHERE active = 1 AND (room_id = ? OR room_id IS NULL) AND id IS NOT ? AND qkey IS NOT NULL', roomId, except ?? null)
+        .map((q) => q.qkey as string),
+    );
+  }
+
+  /** A live question of this room that this player may change: the host may change any, others their own. */
+  private ownQuestion(room: Row, questionId: string, playerId: string): Row {
+    const q = this.db.get('SELECT * FROM questions WHERE id = ? AND room_id = ? AND active = 1', questionId, room.id) ?? fail('BAD_REQUEST');
+    if (room.host_id !== playerId && q.author_id !== playerId) fail('HOST_ONLY');
+    return q;
   }
 
   /** Never repeats within a game, and avoids earlier games in this room while it can. */
@@ -462,18 +536,24 @@ export class Engine {
     );
     const thisGame = new Set(used.filter((u) => u.session === room.session_id).map((u) => u.id));
     const ever = new Set(used.map((u) => u.id));
-    const available = this.pool(room.id, this.settings(room.id)).filter((q) => !thisGame.has(q.id));
+    const settings = this.settings(room.id);
+    const pool = this.pool(room.id, settings);
+    const available = pool.filter((q) => !thisGame.has(q.id));
+    // In a mix, aim for the host's share of rounds with the group's own questions, spread over the game.
+    const rounds = room.session_id ? (this.db.get('SELECT rounds FROM game_sessions WHERE id = ?', room.session_id)!.rounds as number) : settings.rounds;
+    const ownUsed = pool.filter((q) => q.room_id !== null && thisGame.has(q.id)).length;
+    const ownTarget = Math.max(1, Math.round((rounds * settings.ownShare) / 100));
     const result: string[] = [];
     while (result.length < count) {
       const left = available.filter((q) => !result.includes(q.id));
       const fresh = left.filter((q) => !ever.has(q.id));
       const from = fresh.length ? fresh : left;
       if (!from.length) break;
-      // The host's own questions are spread over the game so that they all come up.
       const own = from.filter((q) => q.room_id !== null);
       const bank = from.filter((q) => q.room_id === null);
-      const wantOwn = own.length > 0 && !result.some((id) => own.some((o) => o.id === id)) && this.random(Math.max(1, roundsLeft)) < own.length;
-      const list = wantOwn || !bank.length ? own : bank;
+      // Each pick is own with chance (own still wanted) / (rounds left), which lands on the target.
+      const wantOwn = own.length > 0 && this.random(Math.max(1, roundsLeft)) < ownTarget - ownUsed;
+      const list = (wantOwn && own.length) || !bank.length ? own : bank;
       result.push(list[this.random(list.length)]!.id);
     }
     return result;
@@ -512,10 +592,15 @@ export class Engine {
       rounds: s.rounds, seconds: s.seconds, maxPlayers: s.max_players, level: s.level,
       categories: CATEGORIES.map((c) => c.id).filter((id) => on.has(id)),
       revealAnswers: !!s.reveal_answers, pickQuestions: !!s.pick_questions,
+      questionMode: s.question_mode, ownShare: s.own_share, playerQuestions: !!s.player_questions,
     };
   }
   private saveSettings(roomId: string, s: Settings) {
-    this.db.run('INSERT OR REPLACE INTO room_settings VALUES (?, ?, ?, ?, ?, ?, ?)', roomId, s.rounds, s.seconds, s.maxPlayers, s.level, +s.revealAnswers, +s.pickQuestions);
+    this.db.run(
+      `INSERT OR REPLACE INTO room_settings (room_id, rounds, seconds, max_players, level, reveal_answers, pick_questions, question_mode, own_share, player_questions)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      roomId, s.rounds, s.seconds, s.maxPlayers, s.level, +s.revealAnswers, +s.pickQuestions, s.questionMode, s.ownShare, +s.playerQuestions,
+    );
     this.db.run('DELETE FROM room_categories WHERE room_id = ?', roomId);
     for (const c of s.categories) this.db.run('INSERT INTO room_categories VALUES (?, ?)', roomId, c);
   }
@@ -532,7 +617,14 @@ export class Engine {
     const inGame = room.session_id
       ? new Set(this.db.all('SELECT DISTINCT rp.player_id AS id FROM round_players rp JOIN rounds r ON r.id = rp.round_id WHERE r.session_id = ?', room.session_id).map((r) => r.id))
       : new Set<string>();
-    const custom = this.db.all('SELECT id, text FROM questions WHERE room_id = ? AND active = 1 ORDER BY rowid', room.id);
+    const custom = this.db.all('SELECT id, text, status, author_id, anonymous FROM questions WHERE room_id = ? AND active = 1 ORDER BY rowid', room.id);
+    // The host reviews every question; everyone else sees only their own, so nothing is spoiled.
+    const visible: CustomQuestionView[] = custom
+      .filter((q) => isHost || q.author_id === playerId)
+      .map((q) => ({
+        id: q.id, text: q.text, status: q.status, mine: q.author_id === playerId, anonymous: !!q.anonymous,
+        author: q.anonymous || !q.author_id ? null : (this.db.get('SELECT name FROM players WHERE id = ?', q.author_id)?.name ?? null),
+      }));
     const players = this.db
       .all('SELECT * FROM players WHERE room_id = ? ORDER BY seat', room.id)
       .filter((p) => p.left_at === null || inGame.has(p.id))
@@ -542,8 +634,8 @@ export class Engine {
       }));
     return {
       code: room.code, me: playerId, phase, settings, players,
-      customQuestions: isHost ? custom.map((q) => ({ id: q.id, text: q.text })) : [],
-      customCount: custom.length,
+      questions: visible,
+      questionCounts: { approved: custom.filter((q) => q.status === 'approved').length, pending: custom.filter((q) => q.status === 'pending').length },
       round: round ? this.roundView(room, round, playerId, settings) : null,
       standings: room.session_id ? this.standingsView(room.session_id) : [],
       final: phase === 'FINAL_RESULTS' ? this.finalView(room.session_id) : null,
@@ -552,7 +644,10 @@ export class Engine {
 
   private question(id: string | null): QuestionView | null {
     const q = id ? this.db.get('SELECT * FROM questions WHERE id = ?', id) : undefined;
-    return q ? { id: q.id, text: q.text, category: q.category_id ? CATEGORY_NAME.get(q.category_id)! : 'Your own' } : null;
+    if (!q) return null;
+    const custom = q.room_id !== null;
+    const from = custom && !q.anonymous && q.author_id ? (this.db.get('SELECT name FROM players WHERE id = ?', q.author_id)?.name ?? null) : null;
+    return { id: q.id, text: q.text, category: custom ? 'From the group' : CATEGORY_NAME.get(q.category_id)!, custom, from };
   }
 
   private roundView(room: Row, round: Row, playerId: string, settings: Settings): RoundView {

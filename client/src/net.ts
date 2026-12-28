@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
-import { ERRORS, type ActionInput, type ErrorCode, type RoomView, type ServerMessage } from '../../shared/protocol.ts';
+import { ERRORS, type ActionInput, type ActionResult, type ErrorCode, type RoomView, type ServerMessage } from '../../shared/protocol.ts';
 
 const SESSION_KEY = 'ryf.session';
 /** Safe to send again after a dropped connection: the server treats a repeat as a no-op. */
-const RETRYABLE = new Set(['submit', 'ready', 'settings', 'pick', 'resume']);
+const RETRYABLE = new Set(['submit', 'ready', 'settings', 'pick', 'resume', 'avatar', 'approveQuestion', 'approveAll']);
 
 export type Status = 'connecting' | 'online' | 'offline';
 export class ActionError extends Error {
@@ -16,7 +16,7 @@ export class ActionError extends Error {
 
 interface Pending {
   action: ActionInput;
-  resolve: (r: { token?: string }) => void;
+  resolve: (r: { token?: string; result?: ActionResult }) => void;
   reject: (e: ActionError) => void;
   timer: ReturnType<typeof setTimeout>;
   sent: boolean;
@@ -135,7 +135,7 @@ class Connection {
       case 'reply':
         if (message.ok) {
           if (message.token) localStorage.setItem(SESSION_KEY, message.token);
-          this.settle(message.id, { token: message.token });
+          this.settle(message.id, { token: message.token, result: message.result });
         } else this.settle(message.id, new ActionError(message.error));
         return;
       case 'state': {
@@ -149,7 +149,7 @@ class Connection {
     }
   }
 
-  private settle(id: number, result: { token?: string } | ActionError) {
+  private settle(id: number, result: { token?: string; result?: ActionResult } | ActionError) {
     const p = this.pending.get(id);
     if (!p) return;
     this.pending.delete(id);
@@ -164,7 +164,7 @@ class Connection {
     p.sent = true;
   }
 
-  call(action: ActionInput): Promise<{ token?: string }> {
+  call(action: ActionInput): Promise<{ token?: string; result?: ActionResult }> {
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       const p: Pending = {

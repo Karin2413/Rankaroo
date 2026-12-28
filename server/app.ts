@@ -158,7 +158,7 @@ export function startApp(options: AppOptions) {
         if (client.playerId) detach(client);
         const joined = action.type === 'create' ? engine.create(action.name, action.avatar) : engine.join(action.code, action.name, action.avatar);
         attach(client, joined.playerId, joined.roomId);
-        send(client, { type: 'reply', id, ok: true, token: joined.token });
+        send(client, { type: 'reply', id, ok: true, token: joined.token, ...(joined.avatar ? { result: { avatar: joined.avatar } } : {}) });
         return changed(joined.roomId);
       }
       if (action.type === 'resume') {
@@ -170,8 +170,8 @@ export function startApp(options: AppOptions) {
       }
       if (!client.playerId || !client.roomId) return send(client, { type: 'reply', id, ok: false, error: 'NOT_IN_ROOM' });
       const roomId = client.roomId;
-      const { removed } = engine.act(client.playerId, action);
-      send(client, { type: 'reply', id, ok: true });
+      const { removed, result } = engine.act(client.playerId, action);
+      send(client, { type: 'reply', id, ok: true, ...(result ? { result } : {}) });
       if (removed) {
         for (const other of clients) {
           if (other.playerId !== removed) continue;

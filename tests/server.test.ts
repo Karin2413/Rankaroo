@@ -129,7 +129,7 @@ describe('server', () => {
   it('tells a removed player and stops sending them the room', async () => {
     const { host, guests, all } = await lobby(3);
     const view = await host.state();
-    await host.call({ type: 'removePlayer', playerId: view.players.find((p) => p.name === 'P1')!.id });
+    await host.call({ type: 'removePlayer', playerId: view.players.find((p) => p.name === 'P1')!.id, removeQuestions: true });
     const closed = await guests[0]!.waitFor((m): m is Extract<ServerMessage, { type: 'closed' }> => m.type === 'closed');
     expect(closed.reason).toBe('removed');
     expect((await guests[0]!.call({ type: 'ready', ready: true })).ok).toBe(false);

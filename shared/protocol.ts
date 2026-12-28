@@ -3,7 +3,11 @@ export const LIMITS = {
   maxPlayers: 12,
   nameLength: 16,
   questionLength: 140,
-  customQuestions: 30,
+  /** Custom questions per room, waiting ones included. */
+  customQuestions: 60,
+  questionsPerPlayer: 15,
+  /** Lines in one "paste a list". */
+  questionBatch: 20,
   rounds: [3, 5, 8, 10, 15] as const,
   seconds: [30, 45, 60, 90, 120] as const,
 } as const;
@@ -29,6 +33,12 @@ export const CATEGORY_IDS = CATEGORIES.map((c) => c.id) as [CategoryId, ...Categ
 
 export const AVATAR = { shapes: 6, colors: 8, faces: 6, hats: 3 } as const;
 
+export const QUESTION_MODES = ['standard', 'mix', 'own'] as const;
+export type QuestionMode = (typeof QUESTION_MODES)[number];
+/** In a mix: roughly what share of the rounds use the group's own questions, in percent. */
+export const OWN_SHARES = [25, 50, 75] as const;
+export type OwnShare = (typeof OWN_SHARES)[number];
+
 export interface Settings {
   rounds: (typeof LIMITS.rounds)[number];
   seconds: (typeof LIMITS.seconds)[number];
@@ -37,6 +47,10 @@ export interface Settings {
   categories: CategoryId[];
   revealAnswers: boolean;
   pickQuestions: boolean;
+  questionMode: QuestionMode;
+  ownShare: OwnShare;
+  /** Everyone may send in questions for the host to review. */
+  playerQuestions: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -47,6 +61,9 @@ export const DEFAULT_SETTINGS: Settings = {
   categories: [...CATEGORY_IDS],
   revealAnswers: false,
   pickQuestions: false,
+  questionMode: 'mix',
+  ownShare: 50,
+  playerQuestions: false,
 };
 
 /** What a client can ask for. Checked on the server by shared/schema.ts. */
@@ -56,9 +73,13 @@ export type ActionInput =
   | { type: 'resume'; token: string }
   | { type: 'ready'; ready: boolean }
   | { type: 'settings'; settings: Settings }
-  | { type: 'addQuestion'; text: string }
+  | { type: 'avatar'; avatar: string }
+  | { type: 'addQuestions'; texts: string[]; anonymous: boolean }
+  | { type: 'editQuestion'; questionId: string; text: string; anonymous: boolean }
   | { type: 'removeQuestion'; questionId: string }
-  | { type: 'removePlayer'; playerId: string }
+  | { type: 'approveQuestion'; questionId: string }
+  | { type: 'approveAll' }
+  | { type: 'removePlayer'; playerId: string; removeQuestions: boolean }
   | { type: 'start' }
   | { type: 'pick'; roundId: string; questionId: string }
   | { type: 'skip'; roundId: string }
@@ -82,7 +103,13 @@ export const ERRORS = {
   WRONG_PHASE: 'The game has already moved on.',
   NEED_PLAYERS: 'You need at least 3 players to start.',
   NEED_QUESTIONS: 'Not enough questions for this many rounds. Turn on more categories.',
-  TOO_MANY_QUESTIONS: 'You’ve reached 30 custom questions. Remove one first.',
+  NEED_OWN_QUESTIONS: 'Not enough approved questions of your own for this many rounds. Add more, or pick fewer rounds.',
+  TOO_MANY_QUESTIONS: 'This room has 60 questions, the most it can hold. Remove one first.',
+  TOO_MANY_OF_YOURS: 'You’ve added 15 questions, the most for one player.',
+  DUPLICATE_QUESTION: 'That question is already in this game.',
+  QUESTION_TOO_SHORT: 'Questions need at least 10 characters.',
+  QUESTIONS_CLOSED: 'The host hasn’t turned on questions from players.',
+  AVATAR_TAKEN: 'Someone in this room already has that look. Pick another.',
   TOO_FEW_SEATS: 'There are already more players than that in the room.',
   BAD_RANKING: 'That ranking is incomplete. Try again.',
   ALREADY_SUBMITTED: 'Your ranking is already in.',
@@ -105,6 +132,21 @@ export interface QuestionView {
   id: string;
   text: string;
   category: string;
+  /** True for the group's own questions. */
+  custom: boolean;
+  /** The author's name, only for a custom question that isn't anonymous. */
+  from: string | null;
+}
+/** One of the room's own questions, as one player may see it. */
+export interface CustomQuestionView {
+  id: string;
+  text: string;
+  status: 'approved' | 'pending';
+  /** You wrote it. */
+  mine: boolean;
+  anonymous: boolean;
+  /** Null when anonymous: nobody, the host included, learns who wrote it. */
+  author: string | null;
 }
 export interface StandingView {
   playerId: string;
@@ -150,17 +192,27 @@ export interface RoomView {
   phase: Phase;
   settings: Settings;
   players: PlayerView[];
-  /** Host only. */
-  customQuestions: { id: string; text: string }[];
-  customCount: number;
+  /** The host sees every one, to review them; everyone else sees only their own. */
+  questions: CustomQuestionView[];
+  /** Counts everyone may see, without the text. */
+  questionCounts: { approved: number; pending: number };
   round: RoundView | null;
   standings: StandingView[];
   final: FinalView | null;
 }
 
+/** Extra news in a successful reply. */
+export interface ActionResult {
+  /** addQuestions: how many went in, and how many were already in this game. */
+  added?: number;
+  duplicates?: number;
+  /** join: the look you got, when the one you chose was taken. */
+  avatar?: string;
+}
+
 export type ServerMessage =
   | { type: 'pong'; ping: number; now: number }
-  | { type: 'reply'; id: number; ok: true; token?: string }
+  | { type: 'reply'; id: number; ok: true; token?: string; result?: ActionResult }
   | { type: 'reply'; id: number; ok: false; error: ErrorCode }
   | { type: 'state'; now: number; room: RoomView }
   | { type: 'closed'; reason: 'removed' | 'left' };

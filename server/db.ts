@@ -1,5 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { CATEGORIES, LEVELS } from '../shared/protocol.ts';
+import { questionKey } from '../shared/questionText.ts';
 import { QUESTIONS } from './questions.ts';
 
 const SCHEMA = /* sql */ `
@@ -26,7 +27,10 @@ CREATE TABLE IF NOT EXISTS room_settings (
   max_players    INTEGER NOT NULL CHECK (max_players BETWEEN 3 AND 12),
   level          TEXT NOT NULL CHECK (level IN ('family','friends','adults')),
   reveal_answers INTEGER NOT NULL CHECK (reveal_answers IN (0,1)),
-  pick_questions INTEGER NOT NULL CHECK (pick_questions IN (0,1))
+  pick_questions INTEGER NOT NULL CHECK (pick_questions IN (0,1)),
+  question_mode  TEXT NOT NULL DEFAULT 'mix' CHECK (question_mode IN ('standard','mix','own')),
+  own_share      INTEGER NOT NULL DEFAULT 50 CHECK (own_share IN (25,50,75)),
+  player_questions INTEGER NOT NULL DEFAULT 0 CHECK (player_questions IN (0,1))
 ) STRICT;
 CREATE TABLE IF NOT EXISTS room_categories (
   room_id     TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
@@ -58,9 +62,16 @@ CREATE TABLE IF NOT EXISTS questions (
   text        TEXT NOT NULL,
   active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
   room_id     TEXT REFERENCES rooms(id) ON DELETE CASCADE,
+  -- The group's own questions only: who wrote it (kept even when anonymous, never shown then),
+  -- whether the host has approved it, and the key duplicates are compared on.
+  status      TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('approved','pending')),
+  author_id   TEXT,
+  anonymous   INTEGER NOT NULL DEFAULT 1 CHECK (anonymous IN (0,1)),
+  qkey        TEXT,
   CHECK ((category_id IS NULL) <> (room_id IS NULL))
 ) STRICT;
 CREATE INDEX IF NOT EXISTS questions_room ON questions(room_id);
+CREATE INDEX IF NOT EXISTS questions_key ON questions(qkey);
 CREATE INDEX IF NOT EXISTS questions_category ON questions(category_id, level);
 
 CREATE TABLE IF NOT EXISTS game_sessions (
@@ -185,6 +196,10 @@ export class Db {
    * Schema version 2: players rank themselves too, and score 100 per person in the right spot.
    * Version 1 forbade self-rankings and capped scores at 1,000, so those two tables are rebuilt.
    * Scores and lists only describe recent games, so dropping them loses nothing worth keeping.
+   *
+   * Schema version 3: the group's own questions get a review status, an author, an anonymous flag
+   * and a duplicate key; rooms get the question mix and the "everyone can add questions" switch.
+   * New columns only, with defaults, so nothing is lost.
    */
   private migrate() {
     const { user_version: version } = this.raw.prepare('PRAGMA user_version').get() as { user_version: number };
@@ -192,7 +207,23 @@ export class Db {
     if (existing && version < 2) {
       this.raw.exec('DROP TABLE IF EXISTS submission_items; DELETE FROM submissions; DROP TABLE IF EXISTS round_scores;');
     }
-    this.raw.exec('PRAGMA user_version = 2');
+    if (existing && version < 3) {
+      const columns = (table: string) => new Set((this.raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
+      const add = (table: string, column: string, definition: string) => {
+        if (!columns(table).has(column)) this.raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+      };
+      add('questions', 'status', "TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('approved','pending'))");
+      add('questions', 'author_id', 'TEXT');
+      add('questions', 'anonymous', 'INTEGER NOT NULL DEFAULT 1 CHECK (anonymous IN (0,1))');
+      add('questions', 'qkey', 'TEXT');
+      add('room_settings', 'question_mode', "TEXT NOT NULL DEFAULT 'mix' CHECK (question_mode IN ('standard','mix','own'))");
+      add('room_settings', 'own_share', 'INTEGER NOT NULL DEFAULT 50 CHECK (own_share IN (25,50,75))');
+      add('room_settings', 'player_questions', 'INTEGER NOT NULL DEFAULT 0 CHECK (player_questions IN (0,1))');
+      for (const q of this.raw.prepare('SELECT id, text FROM questions WHERE room_id IS NOT NULL').all() as { id: string; text: string }[]) {
+        this.raw.prepare('UPDATE questions SET qkey = ? WHERE id = ?').run(questionKey(q.text), q.id);
+      }
+    }
+    this.raw.exec('PRAGMA user_version = 3');
   }
 
   close() {
@@ -210,9 +241,9 @@ export class Db {
         for (const level of LEVELS) {
           for (const text of QUESTIONS[category.id][level]) {
             this.run(
-              `INSERT INTO questions (id, category_id, level, text) VALUES (?, ?, ?, ?)
-               ON CONFLICT(id) DO UPDATE SET category_id = excluded.category_id, level = excluded.level, active = 1`,
-              questionId(text), category.id, level, text,
+              `INSERT INTO questions (id, category_id, level, text, qkey) VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET category_id = excluded.category_id, level = excluded.level, qkey = excluded.qkey, active = 1`,
+              questionId(text), category.id, level, text, questionKey(text),
             );
           }
         }

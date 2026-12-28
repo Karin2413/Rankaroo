@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { AVATAR, CATEGORY_IDS, LEVELS, LIMITS, type ActionInput, type Settings } from './protocol.ts';
+import { isValidAvatar } from './avatars.ts';
+import { CATEGORY_IDS, LEVELS, LIMITS, OWN_SHARES, QUESTION_MODES, type ActionInput, type Settings } from './protocol.ts';
+import { finishQuestion, QUESTION_MAX } from './questionText.ts';
 
 /** Validation for everything a client sends. Server only: phones never download this. */
 const oneOf = <T extends number>(values: readonly T[]) =>
@@ -20,16 +22,19 @@ export const settingsSchema = z.strictObject({
   categories: z.array(z.enum(CATEGORY_IDS)).max(CATEGORY_IDS.length).transform((c) => [...new Set(c)]),
   revealAnswers: z.boolean(),
   pickQuestions: z.boolean(),
+  questionMode: z.enum(QUESTION_MODES),
+  ownShare: oneOf(OWN_SHARES),
+  playerQuestions: z.boolean(),
 });
+
+/** Plain text only: it is cleaned here and always shown as text, never as markup. Length is checked by the engine. */
+const questionText = z.string().max(QUESTION_MAX * 4).transform(finishQuestion).pipe(z.string().min(1).max(QUESTION_MAX));
 
 
 const code = z.string().max(20).transform((s) => s.toUpperCase().replace(/[^A-Z]/g, ''));
 const token = z.string().min(20).max(100);
 const id = z.string().min(1).max(40);
-const avatar = z.string().regex(/^\d-\d-\d-\d$/).refine((a) => {
-  const [s, c, f, h] = a.split('-').map(Number) as [number, number, number, number];
-  return s < AVATAR.shapes && c < AVATAR.colors && f < AVATAR.faces && h < AVATAR.hats;
-});
+const avatar = z.string().max(24).refine(isValidAvatar);
 const profile = { name: cleanText(LIMITS.nameLength), avatar };
 
 const action = z.discriminatedUnion('type', [
@@ -38,9 +43,13 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('resume'), token }),
   z.strictObject({ type: z.literal('ready'), ready: z.boolean() }),
   z.strictObject({ type: z.literal('settings'), settings: settingsSchema }),
-  z.strictObject({ type: z.literal('addQuestion'), text: cleanText(LIMITS.questionLength) }),
+  z.strictObject({ type: z.literal('avatar'), avatar }),
+  z.strictObject({ type: z.literal('addQuestions'), texts: z.array(questionText).min(1).max(LIMITS.questionBatch), anonymous: z.boolean() }),
+  z.strictObject({ type: z.literal('editQuestion'), questionId: id, text: questionText, anonymous: z.boolean() }),
   z.strictObject({ type: z.literal('removeQuestion'), questionId: id }),
-  z.strictObject({ type: z.literal('removePlayer'), playerId: id }),
+  z.strictObject({ type: z.literal('approveQuestion'), questionId: id }),
+  z.strictObject({ type: z.literal('approveAll') }),
+  z.strictObject({ type: z.literal('removePlayer'), playerId: id, removeQuestions: z.boolean() }),
   z.strictObject({ type: z.literal('start') }),
   z.strictObject({ type: z.literal('pick'), roundId: id, questionId: id }),
   z.strictObject({ type: z.literal('skip'), roundId: id }),

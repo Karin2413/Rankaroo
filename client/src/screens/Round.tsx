@@ -147,6 +147,7 @@ export function Question({ room }: { room: RoomView }) {
     <main className="page">
       <RoundTop room={room} deadline={intro ? null : r.deadline} />
       <h1 ref={heading} tabIndex={-1} className={`display question${intro ? ' pop' : ''}`} data-spotlight="left">{r.question!.text}</h1>
+      {r.question!.custom && <p className="credit">{r.question!.from ? `From ${r.question!.from}` : 'From the group'}</p>}
       {intro ? (
         <p className="center display h2 pulse" style={{ marginTop: 'var(--space-6)' }}>Get ready…</p>
       ) : (

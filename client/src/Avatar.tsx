@@ -1,3 +1,6 @@
+import { CHARACTER } from '../../shared/avatars.ts';
+import { CHARACTER_ART } from './characters.tsx';
+
 /** The player icons, exactly as approved in the design preview. */
 export const AVATAR_COLORS = ['#FFD400', '#3DBE4B', '#F05050', '#8FD3FF', '#FF9F40', '#C9A7FF', '#FFFFFF', '#FF8CC6'];
 export const AVATAR_COLOR_NAMES = ['yellow', 'green', 'coral', 'sky blue', 'orange', 'lilac', 'white', 'pink'];
@@ -33,12 +36,15 @@ export function parseAvatar(avatar: string) {
 }
 
 export function describeAvatar(avatar: string) {
+  const character = CHARACTER.get(avatar.slice(2));
+  if (avatar.startsWith('c-') && character) return character.name;
   const a = parseAvatar(avatar);
   return `${AVATAR_COLOR_NAMES[a.color]} ${SHAPE_NAMES[a.shape]}, ${FACE_NAMES[a.face]}${a.hat ? `, ${HAT_NAMES[a.hat]}` : ''}`;
 }
 
 /** Decorative by default: the player's name always sits next to it. */
 export function Avatar({ avatar, size = 44, label }: { avatar: string; size?: number; label?: string }) {
+  const character = avatar.startsWith('c-') ? CHARACTER_ART[avatar.slice(2) as keyof typeof CHARACTER_ART] : undefined;
   const a = parseAvatar(avatar);
   return (
     <svg
@@ -47,11 +53,16 @@ export function Avatar({ avatar, size = 44, label }: { avatar: string; size?: nu
       viewBox="0 -4 64 68"
       overflow="visible"
       className="avatar"
+      data-avatar={avatar}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
-      <g fill={AVATAR_COLORS[a.color]}>{SHAPES[a.shape]}</g>
-      <g fill="#001F5F">{FACES[a.face]}</g>
-      {HATS[a.hat]}
+      {character ?? (
+        <>
+          <g fill={AVATAR_COLORS[a.color]}>{SHAPES[a.shape]}</g>
+          <g fill="#001F5F">{FACES[a.face]}</g>
+          {HATS[a.hat]}
+        </>
+      )}
     </svg>
   );
 }

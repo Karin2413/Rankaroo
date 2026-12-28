@@ -1,9 +1,11 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { AVATAR, LIMITS } from '../../../shared/protocol.ts';
+import { LIMITS } from '../../../shared/protocol.ts';
 import logo from '../assets/rankaroo-stacked.svg';
-import { Avatar, AVATAR_COLOR_NAMES, AVATAR_COLORS, FACE_NAMES, HAT_NAMES, parseAvatar, SHAPE_NAMES } from '../Avatar.tsx';
+import { Avatar, describeAvatar } from '../Avatar.tsx';
+import { AvatarPicker } from '../AvatarPicker.tsx';
 import { act, ActionError, connection, useConnection } from '../net.ts';
-import { loadProfile, randomAvatar, saveProfile, type Profile } from '../profile.ts';
+import { loadProfile, saveProfile, type Profile } from '../profile.ts';
+import { CollectionsDialog } from './Questions.tsx';
 import { Dialog, ErrorText, useScreenFocus } from '../ui.tsx';
 
 const codeFromUrl = () => location.pathname.match(/^\/join\/([A-Za-z]{5})\/?$/)?.[1]?.toUpperCase() ?? null;
@@ -17,6 +19,7 @@ export function Home() {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [help, setHelp] = useState(false);
+  const [library, setLibrary] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -45,7 +48,12 @@ export function Home() {
     setBusy(true);
     setError(null);
     try {
-      await act(kind === 'create' ? { type: 'create', name, avatar: profile.avatar } : { type: 'join', code: cleaned, name, avatar: profile.avatar });
+      const { result } = await act(kind === 'create' ? { type: 'create', name, avatar: profile.avatar } : { type: 'join', code: cleaned, name, avatar: profile.avatar });
+      // Someone in the room already had this look, so the room picked a free one.
+      if (result?.avatar) {
+        saveProfile({ ...profile, avatar: result.avatar });
+        sessionStorage.setItem('ryf.lookNote', `${describeAvatar(profile.avatar)} was taken, so you’re ${describeAvatar(result.avatar)}. Change it below.`);
+      }
       history.replaceState(null, '', '/');
     } catch (e) {
       const err = e as ActionError;
@@ -142,7 +150,10 @@ export function Home() {
           <>
             <button type="submit" className="btn btn-primary" aria-busy={busy || undefined}>{busy ? 'Creating…' : 'Create a room'}</button>
             <button type="button" className="btn btn-secondary" onClick={() => { setMode('join'); setError(null); }}>Join a room</button>
-            <button type="button" className="quiet" style={{ justifySelf: 'center' }} onClick={() => setHelp(true)}>How to play</button>
+            <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+              <button type="button" className="quiet" onClick={() => setHelp(true)}>How to play</button>
+              <button type="button" className="quiet" onClick={() => setLibrary(true)}>Your question collections</button>
+            </div>
           </>
         ) : (
           <>
@@ -152,52 +163,10 @@ export function Home() {
         )}
       </div>
 
-      <AvatarEditor open={editing} avatar={profile.avatar} onClose={() => setEditing(false)} onChange={(avatar) => update({ ...profile, avatar })} />
+      <AvatarPicker open={editing} avatar={profile.avatar} onClose={() => setEditing(false)} onChange={(avatar) => update({ ...profile, avatar })} />
+      <CollectionsDialog open={library} onClose={() => setLibrary(false)} />
       <HowToPlay open={help} onClose={() => setHelp(false)} />
     </form>
-  );
-}
-
-function AvatarEditor({ open, avatar, onClose, onChange }: { open: boolean; avatar: string; onClose: () => void; onChange: (a: string) => void }) {
-  const a = parseAvatar(avatar);
-  const set = (part: keyof typeof a, value: number) => onChange(Object.values({ ...a, [part]: value }).join('-'));
-  const rows: { part: keyof typeof a; legend: string; count: number; names: string[] }[] = [
-    { part: 'shape', legend: 'Shape', count: AVATAR.shapes, names: SHAPE_NAMES },
-    { part: 'color', legend: 'Colour', count: AVATAR.colors, names: AVATAR_COLOR_NAMES },
-    { part: 'face', legend: 'Face', count: AVATAR.faces, names: FACE_NAMES },
-    { part: 'hat', legend: 'Hat', count: AVATAR.hats, names: HAT_NAMES },
-  ];
-  return (
-    <Dialog open={open} onClose={onClose} title="Your look">
-      <div className="row" style={{ justifyContent: 'center', gap: 'var(--space-5)' }}>
-        <Avatar avatar={avatar} size={104} />
-        <button type="button" className="quiet" onClick={() => onChange(randomAvatar())}>Surprise me</button>
-      </div>
-      {rows.map(({ part, legend, count, names }) => (
-        <fieldset key={part}>
-          <legend>{legend}</legend>
-          <div className="swatches">
-            {Array.from({ length: count }, (_, i) => {
-              const preview = Object.values({ ...a, [part]: i, ...(part === 'color' ? {} : {}) }).join('-');
-              return (
-                <label key={i} className="swatch">
-                  <input type="radio" name={`avatar-${part}`} checked={a[part] === i} onChange={() => set(part, i)} />
-                  <span>
-                    {part === 'color' ? (
-                      <i style={{ width: '1.9rem', height: '1.9rem', borderRadius: '50%', background: AVATAR_COLORS[i] }} />
-                    ) : (
-                      <Avatar avatar={preview} size={38} />
-                    )}
-                    <span className="sr-only">{names[i]}</span>
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-      ))}
-      <button type="button" className="btn btn-primary" onClick={onClose}>Done</button>
-    </Dialog>
   );
 }
 
@@ -209,6 +178,7 @@ export function HowToPlay({ open, onClose }: { open: boolean; onClose: () => voi
         <li><p>Each round asks a question, like “Who would survive longest on a deserted island?” Rank everyone in the room, from most to least likely, and that includes yourself. Everyone ranks the same list.</p></li>
         <li><p>When everyone is done, or time runs out, the game works out the group’s ranking from everyone’s average position.</p></li>
         <li><p>You get 100 points for every person you put in exactly the same spot as the group’s ranking. No ranking in time means no points that round.</p></li>
+        <li><p>Want your own questions? The host can add them in the lobby, or let everyone send some in to approve first. Save the good ones as a collection for next time.</p></li>
       </ol>
       <button type="button" className="btn btn-primary" onClick={onClose}>Got it</button>
     </Dialog>

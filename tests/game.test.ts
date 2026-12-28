@@ -56,7 +56,7 @@ describe('rooms', () => {
     const t = setup();
     const r = t.room(2);
     expect(err(() => t.act(r.ids[1]!, { type: 'ready', ready: true }))).toBe('no error');
-    expect(err(() => t.act(r.host.playerId, { type: 'addQuestion', text: '\u202E\u0000  ' }))).not.toBe('no error');
+    expect(err(() => t.act(r.host.playerId, { type: 'addQuestions', texts: ['\u202E\u0000  '], anonymous: true }))).not.toBe('no error');
   });
 
   it('keeps rooms fully isolated', () => {
@@ -68,7 +68,7 @@ describe('rooms', () => {
     t.act(a.host.playerId, { type: 'start' });
     expect(t.engine.view(b.ids[0]!)!.phase).toBe('LOBBY');
     // Player in room B can't remove or act on someone from room A.
-    expect(err(() => t.act(b.host.playerId, { type: 'removePlayer', playerId: a.ids[1]! }))).toBe('BAD_REQUEST');
+    expect(err(() => t.act(b.host.playerId, { type: 'removePlayer', playerId: a.ids[1]!, removeQuestions: false }))).toBe('BAD_REQUEST');
     const roundId = t.engine.view(a.ids[0]!)!.round!.id;
     expect(err(() => t.act(b.ids[1]!, { type: 'submit', roundId, ranking: [a.ids[0]!, a.ids[2]!] }))).toBe('TIME_UP');
   });
@@ -89,7 +89,7 @@ describe('host rights', () => {
     const r = t.room(3);
     expect(err(() => t.act(r.ids[1]!, { type: 'start' }))).toBe('HOST_ONLY');
     expect(err(() => t.act(r.ids[1]!, { type: 'settings', settings: DEFAULT_SETTINGS }))).toBe('HOST_ONLY');
-    expect(err(() => t.act(r.ids[1]!, { type: 'removePlayer', playerId: r.ids[2]! }))).toBe('HOST_ONLY');
+    expect(err(() => t.act(r.ids[1]!, { type: 'removePlayer', playerId: r.ids[2]!, removeQuestions: false }))).toBe('HOST_ONLY');
   });
 
   it('needs three players to start', () => {
@@ -111,7 +111,7 @@ describe('host rights', () => {
     const r = t.room(3);
     t.act(r.host.playerId, { type: 'settings', settings: { ...DEFAULT_SETTINGS, categories: [], rounds: 3 } });
     expect(err(() => t.act(r.host.playerId, { type: 'start' }))).toBe('NEED_QUESTIONS');
-    for (const q of ['Who sings in the shower?', 'Who eats the most?', 'Who naps the most?']) t.act(r.host.playerId, { type: 'addQuestion', text: q });
+    t.act(r.host.playerId, { type: 'addQuestions', texts: ['Who sings in the shower?', 'Who eats the most snacks?', 'Who naps the most often?'], anonymous: true });
     expect(err(() => t.act(r.host.playerId, { type: 'start' }))).toBe('no error');
   });
 
@@ -319,9 +319,9 @@ describe('rounds', () => {
     const t = setup();
     const r = t.room(3);
     t.act(r.host.playerId, { type: 'settings', settings: { ...DEFAULT_SETTINGS, rounds: 3 } });
-    for (const q of ['Who would win a pie eating contest?', 'Who has the best hat?']) t.act(r.host.playerId, { type: 'addQuestion', text: q });
-    expect(t.engine.view(r.ids[1]!)!.customQuestions).toEqual([]);
-    expect(t.engine.view(r.ids[1]!)!.customCount).toBe(2);
+    t.act(r.host.playerId, { type: 'addQuestions', texts: ['Who would win a pie eating contest?', 'Who has the best hat?'], anonymous: true });
+    expect(t.engine.view(r.ids[1]!)!.questions).toEqual([]);
+    expect(t.engine.view(r.ids[1]!)!.questionCounts).toEqual({ approved: 2, pending: 0 });
     t.act(r.host.playerId, { type: 'start' });
     const seen: string[] = [];
     for (let n = 0; n < 3; n++) {
@@ -330,7 +330,7 @@ describe('rounds', () => {
       t.advance(0);
       t.act(r.host.playerId, { type: 'next', roundId: t.engine.view(r.ids[0]!)!.round!.id });
     }
-    expect(seen.filter((c) => c === 'Your own')).toHaveLength(2);
+    expect(seen.filter((c) => c === 'From the group')).toHaveLength(2);
   });
 
   it('only allows content at or below the chosen level', () => {

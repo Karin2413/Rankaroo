@@ -98,7 +98,7 @@ client/   React 19 app: screens, Spotlight stage, drag-and-drop ranking, view tr
 shared/   protocol.ts (types shared by both sides), schema.ts (server-side validation), scoring.ts
 server/   db.ts (SQLite schema), game.ts (rules engine), app.ts (HTTP + WebSocket), questions.ts
 tests/    unit, engine and socket tests; e2e/ for browser games
-docs/     SCORING.md, logo/ (logo files and usage guide), design previews, screenshots
+docs/     SCORING.md, logo/ (logo files and usage guide), avatars/sheet.png (every look), design previews, screenshots
 ```
 
 - **One source of truth.**
@@ -116,10 +116,24 @@ docs/     SCORING.md, logo/ (logo files and usage guide), design previews, scree
 - **Privacy and safety.**
   - Each phone gets a random session token. The server stores only its SHA-256 hash.
   - Other players' rankings stay hidden until a round is scored, and only if the host turned on “show rankings”.
-  - Names and custom questions are cleaned of control and direction-override characters.
+  - Names and custom questions are cleaned of control and direction-override characters, and always shown as plain text, never as HTML.
   - Sockets are rate-limited and size-limited, and refused from foreign origins.
   - Rooms are deleted once nobody has been connected and nothing has happened for 6 hours.
 
 ## Questions
 
-The game ships with 164 questions in 11 categories, at three levels: family, friends and adults. Levels include the ones below them. Hosts can add up to 30 of their own per room. They're mixed into the game and never shown to other players before their round. Questions don't repeat within a game, and the game prefers ones the room hasn't seen in earlier games.
+The game ships with 164 questions in 11 categories, at three levels: family, friends and adults. Levels include the ones below them. Questions don't repeat within a game, and the game prefers ones the room hasn't seen in earlier games.
+
+### Your own questions
+
+- **Adding.** In the lobby, add one question at a time or paste a list (up to 20 at once). Each line is checked as you type, and a preview shows the question as it will look in the game. Questions are 10 to 140 characters long; a missing question mark is added and the first letter is made a capital.
+- **Players can send some in.** With *Everyone can add questions* on, every player can send up to 15. They wait for the host, who can approve, edit or remove each one, or approve them all. A player can edit or remove their own; an edit to an approved one sends it back for review.
+- **Anonymous or named.** A player chooses whether their name is shown. Anonymous questions show no name to anyone, the host included: the server never sends it. Named ones show "From Sam" in the game.
+- **Private until played.** Guests see only their own questions. Nobody sees which one comes next.
+- **No duplicates.** A room holds up to 60 questions. Repeats are skipped, ignoring case, spacing, punctuation and accents, and so are questions already in Rankaroo's own set.
+- **The mix.** The host picks *Standard* (Rankaroo's only), *Mix* or *Own only*. In a mix, own questions come up now and then, half the time or mostly (about 25, 50 or 75% of rounds). The game uses exactly that share when there are enough. Own only needs as many approved questions as rounds.
+- **Collections.** Save a room's questions as a collection on your phone, or build collections from the home screen. Use one in a later game with a tap. Collections are kept in the browser (there are no accounts), so they stay on the phone that made them.
+
+## Looks
+
+Players pick from 44 characters in four groups (animals, characters, fantasy, party), or build their own from shapes, colours, faces and hats as before. Two people in a room never share a look. Someone who joins with a look that's taken is given a free one from the same group and told so, and taken looks are marked with the owner's name in the picker. Changes show on everyone's phone at once. Render every look at game sizes with `node scripts/avatar-sheet.mjs`.
