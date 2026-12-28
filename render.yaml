@@ -3,7 +3,7 @@
 # a few hours anyway, so that's acceptable.
 services:
   - type: web
-    name: rank-your-friends
+    name: rankaroo
     runtime: docker
     plan: free
     healthCheckPath: /healthz
